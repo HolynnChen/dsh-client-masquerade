@@ -26,6 +26,9 @@ dsh --version
 
 ## 1. 安装插件
 
+> **profile 名要看你用的是哪个端**：桌面版（Desktop app）用 `--profile desktop`（错误截图里的路径 `...\.dsh\profiles\desktop\node_modules\...` 就是它）；npm CLI 版 `dsh web` 用 `--profile web`。下面命令以 `web` 为例，桌面版请把 `web` 全部换成 `desktop`。可用 `$env:DSH_PROFILE`（在 DSH 的 shell 里）确认当前 profile。
+
+
 把压缩包解压到任意**不含空格、便于输入**的目录，例如 `C:\dsh-plugins\`（解压后得到 `C:\dsh-plugins\dsh-client-masquerade\`），然后：
 
 ```powershell
@@ -83,7 +86,8 @@ mask_client action=off provider=<线路id>
 
 | 现象 | 处理 |
 | --- | --- |
-| 启动日志 `skipping profile bundle "dsh-client-masquerade": ... is incompatible with dsh 0.3.0-rc.2` | 装的是 1.8.0 或更早版本：先 `dsh plugin --profile web remove dsh-client-masquerade`，再用本包 1.9.0 重装。不要 `allow-version --accept-risk` 强装旧版 |
+| 启动日志 `skipping profile bundle "dsh-client-masquerade": ... is incompatible with dsh 0.3.0-rc.2` | 装的是 1.8.0 或更早版本：先 `dsh plugin --profile web remove dsh-client-masquerade`，再用本包 1.9.2 重装。不要 `allow-version --accept-risk` 强装旧版 |
+| 启用插件报 `1 entry did not activate ... Cannot find module './runtime-intercept.js'` | 更新不完整：只换了 `index.js`，缺 `runtime-intercept.js`。把 1.9.2 包里**全部文件**覆盖到插件目录，或执行 `dsh plugin --profile desktop remove dsh-client-masquerade` 后重新 `dsh plugin --profile desktop add "C:\dsh-plugins\dsh-client-masquerade"`，再彻底重启；1.9.2 后续版本已加降级保护，缺文件也能加载但运行时注入会关闭 |
 | 设置页报 `ENOENT: ... app.asar\dsh\node_modules\...` | 仍是 1.9.0 的旧代码驻留内存；升级到 1.9.2 并彻底重启桌面版后会自动启用运行时注入。仍不行才改用上面的 npm CLI 版 |
 | 设置页里补丁显示「未应用」或 `list` 报 `uaPatch` / `bodyPatch` 不支持 | 确认 `dsh --version`，重启一次；再执行第 2 步。1.9.0 已通过 `profileContext.installAnchor` 定位安装目录 |
 | 伪装开了但网关回 401 | User-Agent 补丁没应用或没重启 `dsh web` |

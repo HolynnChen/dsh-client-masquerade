@@ -117,7 +117,19 @@ const {
   VARIANT_MARKER, variantRetryNative, applyVariantRetryPatch, revertVariantRetryPatch,
   BODY_MARKER, BODY_SWITCH_HEADER, SENTINEL_NOTICE, applyBodyPatch, revertBodyPatch, FINGERPRINT
 } = require('./patches/patch-lib.js');
-const RT = require('./runtime-intercept.js');
+
+/**
+ * 1.9.2's runtime interceptor lives in its own file. A partial update that
+ * replaces index.js but misses runtime-intercept.js must NOT take the whole
+ * plugin down (that shows up as "1 entry did not activate ... failed to
+ * import"), so degrade to an inert handle and warn with the exact filename.
+ */
+let RT = null;
+try {
+  RT = require('./runtime-intercept.js');
+} catch (e) {
+  console.warn('[client-masquerade] runtime-intercept.js is missing (incomplete update); runtime mode disabled until the full package is copied: ' + String(e && e.message ? e.message : e));
+}
 
 /*
  * The claude-code preset mirrors a REAL Claude Code request, captured off the
@@ -1305,7 +1317,11 @@ async function apply(ctx) {
     return '';
   };
 
-  const runtime = RT.installRuntimeMode(ctx, {
+  const inertRuntime = {
+    state: { active: false, ua: false, body: false, waterfall: false, fetch: false, sessionId: null, incomplete: true },
+    enable() {}, disable() {}, dispose() {}
+  };
+  const runtime = RT === null ? inertRuntime : RT.installRuntimeMode(ctx, {
     switchHeader: BODY_SWITCH_HEADER,
     sentinelNotice: SENTINEL_NOTICE,
     fingerprint: FINGERPRINT,
@@ -1374,7 +1390,7 @@ async function apply(ctx) {
       return {
         ok: true, active: runtime.state.active, ua: runtime.state.ua, body: runtime.state.body,
         waterfall: runtime.state.waterfall, fetch: runtime.state.fetch,
-        mode: archiveTargets.size > 0 ? 'desktop-asar' : 'manual'
+        mode: RT === null ? 'incomplete-update' : (archiveTargets.size > 0 ? 'desktop-asar' : 'manual')
       };
     }
     if (action === 'on') {

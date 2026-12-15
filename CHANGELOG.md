@@ -27,6 +27,7 @@
 ### Fixed
 
 - `test/host-entry.test.js` 的退避抖动断言偶发失败：`queueDelay()` 用 `Math.random()`，测试现固定随机源。
+- 部分更新（`index.js` 换成了 1.9.2 但目录里缺 `runtime-intercept.js`）会让整条插件行报 `failed to import` 而无法启用：现在用 try/catch 降级为 inert runtime 句柄并打印明确告警，`action=runtime` 返回 `mode: 'incomplete-update'`，`list` 的 `runtime.incomplete` 为 true，设置页显示本地化「更新不完整」提示。Windows 指南补充 `desktop` / `web` profile 区分与该报错的修复命令。
 
 ### Verified
 

@@ -142,6 +142,9 @@ test('index.js exposes runtime state and the runtime action', () => {
   assert.match(src, /if \(archiveTargets\.size > 0\) runtime\.enable\(\)/);
   assert.match(src, /runtime: Object\.assign\(\{\}, runtime\.state\)/);
   assert.match(src, /if \(action === 'runtime'\)/);
+  assert.match(src, /inertRuntime/, 'a missing runtime-intercept.js must not block activation');
+  assert.match(src, /incomplete-update/);
   const client = fs.readFileSync(path.join(ROOT, 'client.js'), 'utf8');
   assert.match(client, /t\('runtimeMode'\)/);
+  assert.match(client, /t\('runtimeIncomplete'\)/);
 });

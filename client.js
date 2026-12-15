@@ -91,6 +91,7 @@ window.__ModuleLoader__.load({
 				uaUnsupported: 'Not available here — run node node_modules/dsh-client-masquerade/patches/apply-pi-ai-useragent-patch.mjs manually, then restart dsh web.',
 				desktopAsar: 'Desktop installation: app.asar is a read-only archive, so runtime patches cannot be written. Header presets and queue adaptation still work, but the User-Agent and request-body patches need the npm CLI build (npm i -g @deepseek-ai/dsh, then dsh web).',
 				runtimeMode: 'Desktop runtime mode is active: User-Agent and the Claude Code request-body fingerprint are injected in memory, so no file patches and no dsh web restart are needed. Experimental — verify with a Test call against your relay.',
+				runtimeIncomplete: 'Incomplete update: runtime-intercept.js is missing next to index.js. Copy every file from the 1.9.2 package (or run dsh plugin --profile desktop remove/add again), then restart the app.',
 				cardHeaders: 'Wire headers',
 				headersCount: '{n}',
 				noHeaders: 'no extra headers on this route'
@@ -175,6 +176,7 @@ window.__ModuleLoader__.load({
 				uaUnsupported: '此处不可用——请手动执行 node node_modules/dsh-client-masquerade/patches/apply-pi-ai-useragent-patch.mjs，然后重启 dsh web。',
 				desktopAsar: '当前是桌面版安装：app.asar 为只读归档，无法写入运行时补丁。伪装请求头预设与排队适配仍可用；User-Agent 与请求体补丁需要改用 npm CLI 版（npm i -g @deepseek-ai/dsh，然后 dsh web）。',
 				runtimeMode: '桌面版已启用运行时注入：User-Agent 与 Claude Code 请求体指纹由运行时在内存中注入，无需文件补丁、无需重启 dsh web。此模式为实验性，请用「测试调用」对真实网关验证一次。',
+				runtimeIncomplete: '更新不完整：index.js 同目录缺少 runtime-intercept.js。请把 1.9.2 包里的全部文件覆盖到插件目录（或重新执行 dsh plugin --profile desktop remove/add），然后彻底重启桌面版。',
 				cardHeaders: '当前请求头',
 				headersCount: '{n}',
 				noHeaders: '该路由无额外请求头'
@@ -680,7 +682,7 @@ window.__ModuleLoader__.load({
 							);
 						})),
 						state.desktop && state.desktop.asarBlocked
-							? el('div', { className: 'cmq-note' }, state.runtime && state.runtime.active ? t('runtimeMode') : t('desktopAsar'))
+							? el('div', { className: 'cmq-note' }, state.runtime && state.runtime.incomplete ? t('runtimeIncomplete') : (state.runtime && state.runtime.active ? t('runtimeMode') : t('desktopAsar')))
 							: (uaSupported
 								? el('div', { className: 'cmq-help' }, t('restartHint'))
 								: el('div', { className: 'cmq-note' }, t('uaUnsupported')))
