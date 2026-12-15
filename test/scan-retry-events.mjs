@@ -3,6 +3,7 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { zstdDecompressSync } from 'node:zlib';
 import { join } from 'node:path';
+import { homedir } from 'node:os';
 
 const ZSTD_MAGIC = 0xfd2fb528; // 28 b5 2f fd little-endian
 
@@ -86,7 +87,7 @@ if (target) {
 }
 
 // Scan all sessions
-const ROOT = 'C:/Users/ad/.dsh/sessions';
+const ROOT = process.env.DSH_SESSIONS_DIR || join(homedir(), '.dsh', 'sessions');
 const dirs = [];
 for (const top of readdirSync(ROOT)) {
   const tp = join(ROOT, top);

@@ -151,28 +151,46 @@ test('manual patch scripts can resolve 0.3 installation packages without DSH_* e
   }
 });
 
+/**
+ * The reference installation may already be patched (that is the working
+ * state of an installed plugin). Derive stock text by reverting a scratch
+ * copy, so the anchor and round-trip tests hold in both states and never
+ * write to the installation.
+ */
+function stockText(file, marker, revert) {
+  const src = fs.readFileSync(file, 'utf8');
+  if (!src.includes(marker)) return src;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dshcm-stock-'));
+  const copy = path.join(dir, 'lib.js');
+  try {
+    fs.writeFileSync(copy, src, 'utf8');
+    assert.equal(revert(copy).reverted, true, 'cannot derive stock text from the patched installation file');
+    return fs.readFileSync(copy, 'utf8');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 test('0.3 UA attribution loop matches the 0.2.x/0.3.x patch shape twice', { skip: SKIP }, () => {
-  const src = fs.readFileSync(UA_LIB, 'utf8');
+  const src = stockText(UA_LIB, pl.MARKER_UNIFIED, pl.revertPatch);
   assert.equal(src.split(pl.OLD_UNIFIED).length - 1, 2, 'request path + model discovery must both be patched');
-  assert.equal(pl.isUserAgentPatched(src), false, 'reference installation is expected to be stock');
-  assert.ok(pl.UA_PATCHES.some((v) => src.includes(v.old)), 'at least one shippped UA variant must match');
+  assert.ok(pl.UA_PATCHES.some((v) => src.includes(v.old)), 'at least one shipped UA variant must match');
 });
 
 test('0.3 pi-ai 1.10 buildParams and mergeHeaders anchors match', { skip: SKIP }, () => {
-  const src = fs.readFileSync(BODY_LIB, 'utf8');
+  const src = stockText(BODY_LIB, pl.BODY_MARKER, pl.revertBodyPatch);
   assert.ok(src.includes(pl.BODY_HEADERS_ANCHOR), 'mergeHeaders anchor');
   assert.ok(src.includes(pl.BODY_PARAMS_ANCHOR_02), 'pi-ai 1.x buildParams tail');
-  assert.ok(!src.includes(pl.BODY_MARKER), 'reference installation is expected to be stock');
 });
 
 test('0.3 patch apply→revert round-trips the real files byte-for-byte (on copies)', { skip: SKIP }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dshcm-030-'));
   const uaCopy = path.join(dir, 'index.js');
   const bodyCopy = path.join(dir, 'anthropic-messages.js');
-  const uaOriginal = fs.readFileSync(UA_LIB);
-  const bodyOriginal = fs.readFileSync(BODY_LIB);
-  fs.writeFileSync(uaCopy, uaOriginal);
-  fs.writeFileSync(bodyCopy, bodyOriginal);
+  const uaStock = Buffer.from(stockText(UA_LIB, pl.MARKER_UNIFIED, pl.revertPatch));
+  const bodyStock = Buffer.from(stockText(BODY_LIB, pl.BODY_MARKER, pl.revertBodyPatch));
+  fs.writeFileSync(uaCopy, uaStock);
+  fs.writeFileSync(bodyCopy, bodyStock);
   try {
     const ua = pl.applyPatch(uaCopy);
     assert.equal(ua.applied, true);
@@ -185,8 +203,8 @@ test('0.3 patch apply→revert round-trips the real files byte-for-byte (on copi
 
     assert.equal(pl.revertPatch(uaCopy).reverted, true);
     assert.equal(pl.revertBodyPatch(bodyCopy).reverted, true);
-    assert.deepEqual(fs.readFileSync(uaCopy), uaOriginal, 'UA file must be byte-identical after revert');
-    assert.deepEqual(fs.readFileSync(bodyCopy), bodyOriginal, 'body file must be byte-identical after revert');
+    assert.deepEqual(fs.readFileSync(uaCopy), uaStock, 'UA file must be byte-identical after revert');
+    assert.deepEqual(fs.readFileSync(bodyCopy), bodyStock, 'body file must be byte-identical after revert');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

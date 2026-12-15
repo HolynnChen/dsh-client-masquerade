@@ -8,11 +8,14 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { mkdtempSync, writeFileSync, readFileSync, linkSync, statSync, rmSync } = require('node:fs');
-const { tmpdir } = require('node:os');
+const { homedir, tmpdir } = require('node:os');
 const { join } = require('node:path');
 const lib = require('../patches/patch-lib.js');
 
-const PI_AI = 'C:/Users/ad/.dsh/profiles/web/node_modules/@earendil-works/pi-ai/dist/api/anthropic-messages.js';
+// Optional reference install for the skipped-by-default hard-link tests.
+// Override with DSH_PI_AI_PATH; never commit a machine-specific path here.
+const PI_AI = process.env.DSH_PI_AI_PATH || join(homedir(), '.dsh', 'profiles', 'web', 'node_modules',
+  '@earendil-works', 'pi-ai', 'dist', 'api', 'anthropic-messages.js');
 
 /**
  * Stage a file as pnpm would: the "installed" path hard-linked to a "store"
