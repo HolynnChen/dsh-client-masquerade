@@ -3,7 +3,7 @@
 **DeepSeek Harness 插件：让自定义模型伪装成 Claude Code / Codex 客户端**
 **A DeepSeek Harness plugin: make a custom model masquerade as a Claude Code / Codex client.**
 
-> 本仓库是 [ymh0000123/dsh-client-masquerade](https://github.com/ymh0000123/dsh-client-masquerade) 1.8.0 的 0.3.x 移植版（v1.9.2），保留原 MIT 许可证与版权声明；适配与验证细节见 [CHANGELOG.md](CHANGELOG.md)。Windows 离线安装请直接看 [INSTALL-WINDOWS.md](INSTALL-WINDOWS.md)。
+> 本仓库是 [ymh0000123/dsh-client-masquerade](https://github.com/ymh0000123/dsh-client-masquerade) 1.8.0 的 0.3.x 移植版（v1.9.3），保留原 MIT 许可证与版权声明；适配与验证细节见 [CHANGELOG.md](CHANGELOG.md)。Windows 离线安装请直接看 [INSTALL-WINDOWS.md](INSTALL-WINDOWS.md)。
 
 一些网关（如 agentrouter、claude-code-router 类代理）按请求头识别客户端并据此路由或放行。本插件把伪造的客户端身份头写入你的 `llm-pi-ai` provider 配置，随每次请求真实发到上游网关——一键开启/关闭/切换，带中英文设置页。
 
@@ -290,7 +290,7 @@ dsh plugin --profile web add "C:\解压目录\dsh-client-masquerade"        # �
 | 真机补丁往返 | `mask_client action=patch` → `action=unpatch`：UA 与请求体两个补丁都成功应用/还原，SHA-256 与操作前**完全一致**（未重启，运行中的进程不受影响） |
 | 桌面版诊断（1.9.1） | 用假 fs 在沙箱里复现 Windows 桌面版的 `app.asar` 只读布局：`uaPatchState()` 返回 `desktopAsar: true` 与中英文建议而非 ENOENT；`applyPatches()` 返回带 `hint`/`hintZh` 的失败；`app.asar.unpacked` 物理副本存在时改打该副本。4 项新增回归测试 |
 | 真机 `list`（1.9.1） | npm 版安装返回 `desktop.asarBlocked: false`，`uaPatch`/`bodyPatch` 状态不变，无回归 |
-| 单元测试（1.9.2） | `node --test test/*.test.js`：77 项，73 通过、4 跳过（参考 profile 未装 pi-ai）；新增 `runtime-intercept.test.js` 6 项 |
+| 单元测试（1.9.2） | `node --test test/*.test.js`：78 项，74 通过、4 跳过（参考 profile 未装 pi-ai）；新增 `runtime-intercept.test.js` 6 项 |
 | 运行时注入（1.9.2） | 真实 `Headers`/`attributionHeaders()` 形态下 UA 归属覆盖被挡住、无配置 UA 时归属仍为默认；`injectBodyShape` 生成 UUID 形 `session_id`、身份块与哨兵工具且不丢原内容；fetch 拦截器只改带开关头的请求并还原；本机 `mask_client action=runtime state=on` 返回 `active/ua/body/waterfall/fetch=true`，`list` 带 `runtime` 字段 |
 
 尚未验证：真实网关上的 401/429/503 线上放行（没有可用于测试的第三方 Key 与网关）；设置页逐卡片的视觉渲染与带凭证的面板 RPC（未做浏览器内操作）；Windows 实机安装（本包按 Windows 路径与 PowerShell 语法给出命令，但未在 Windows 上运行过）。
@@ -319,6 +319,15 @@ dsh plugin --profile web add "C:\解压目录\dsh-client-masquerade"        # �
 > 交叉验证的可靠办法：把**同一个 Key** 填进 Claude Code（`ANTHROPIC_BASE_URL` + `ANTHROPIC_AUTH_TOKEN`）跑一次。**注意这个验证只能证伪不能证实**：Claude Code 能用、DSH 不能用，恰恰是请求体指纹校验的典型表现（真实 CLI 的请求体天然合格），并不说明 Key 有问题。
 
 **设置页出现 `ENOENT: ... app.asar\\dsh\\node_modules\\...`（Windows 桌面版）**：这是 1.9.0 在打包版桌面端上试图写 `app.asar` 只读归档造成的，不是插件装错。升级到 1.9.1 后会显示明确的中英文提示且不再抛原始错误；1.9.2 起自动启用运行时注入（无需补丁）。要最稳妥的方案请按上面「桌面版（Desktop / `app.asar`）」章节改用 npm CLI 版 `dsh web`。
+
+**通过 GitHub 仓库地址安装后启用失败 `Cannot find module './runtime-intercept.js'`**：1.9.2 遗漏了 `package.json` 的 `files` 白名单，从 Git 安装时只打包白名单里的文件，导致 `index.js` 已更新但新模块缺失。1.9.3 已修好；重装一次即可（桌面版用 `--profile desktop`）：
+
+```powershell
+dsh plugin --profile desktop remove dsh-client-masquerade
+dsh plugin --profile desktop add github:HolynnChen/dsh-client-masquerade#main
+```
+
+然后彻底重启桌面版。用插件页安装的话同样是先卸载、再重新输入仓库地址安装。
 
 ## 请求体指纹：anyrouter 系网关真正在校验什么
 

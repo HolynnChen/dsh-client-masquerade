@@ -136,6 +136,12 @@ test('installRuntimeMode wires the waterfall guard and the fetch effect', () => 
   assert.equal(globalThis.fetch, original);
 });
 
+test('package.json ships runtime-intercept.js in files/exports (GitHub installs obey files)', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  assert.ok(pkg.files.includes('runtime-intercept.js'), 'pnpm/npm git installs pack only the files whitelist');
+  assert.equal(pkg.exports['./runtime-intercept'], './runtime-intercept.js');
+});
+
 test('index.js exposes runtime state and the runtime action', () => {
   const src = fs.readFileSync(path.join(ROOT, 'index.js'), 'utf8');
   assert.match(src, /RT\.installRuntimeMode\(/);

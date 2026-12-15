@@ -1,11 +1,11 @@
-# dsh-client-masquerade 1.9.2 · Windows 安装说明
+# dsh-client-masquerade 1.9.3 · Windows 安装说明
 
 适配 **DeepSeek Harness 0.3.0-rc.2**（本机验证版本），同时兼容 0.1.x / 0.2.x / 0.3.x（`engines.dsh: >=0.1.0-rc.6 <0.4.0-0`）。
 解压后目录 `dsh-client-masquerade\` 就是插件包本体，下面所有命令在 **PowerShell** 里执行。也可以直接 `git clone` 本仓库，把克隆出来的目录当作下面的 `dsh-client-masquerade\`。
 
 ## 0. 先确认版本
 
-> ✅ **桌面版（安装目录里有 `resources\app.asar`）从 1.9.2 起可直接用**：检测到 `app.asar` 只读归档时会自动启用**运行时注入模式**——User-Agent 与 Claude Code 请求体指纹在内存中注入，无需文件补丁、无需重启。升级后先按本文第 1 步更新目录并**彻底重启桌面版**（托盘退出/结束全部进程），刷新页面，在补丁卡片看到「桌面版已启用运行时注入」即生效；然后正常用预设 + 请求体伪装，并用「测试调用」对真实网关验证一次。
+> ✅ **桌面版（安装目录里有 `resources\app.asar`）从 1.9.3 起可直接用**：检测到 `app.asar` 只读归档时会自动启用**运行时注入模式**——User-Agent 与 Claude Code 请求体指纹在内存中注入，无需文件补丁、无需重启。升级后先按本文第 1 步更新目录并**彻底重启桌面版**（托盘退出/结束全部进程），刷新页面，在补丁卡片看到「桌面版已启用运行时注入」即生效；然后正常用预设 + 请求体伪装，并用「测试调用」对真实网关验证一次。
 >
 > 该模式是实验性、非 DSH 官方背书的运行时注入，若网关仍不放行，最稳妥方案仍是改装 npm CLI 版（与桌面版可并存，profile 不同）：
 >
@@ -16,7 +16,7 @@
 > dsh web
 > ```
 >
-> 然后按下面第 2、3 步操作。若你还在用 1.9.0，点「全部应用」会报 `ENOENT: ... app.asar\dsh\node_modules\...`；1.9.1 起改为明确中文提示，1.9.2 起改为自动运行时注入。
+> 然后按下面第 2、3 步操作。若你还在用 1.9.0，点「全部应用」会报 `ENOENT: ... app.asar\dsh\node_modules\...`；1.9.1 起改为明确中文提示，1.9.3 起改为自动运行时注入。
 
 ```powershell
 dsh --version
@@ -27,6 +27,15 @@ dsh --version
 ## 1. 安装插件
 
 > **profile 名要看你用的是哪个端**：桌面版（Desktop app）用 `--profile desktop`（错误截图里的路径 `...\.dsh\profiles\desktop\node_modules\...` 就是它）；npm CLI 版 `dsh web` 用 `--profile web`。下面命令以 `web` 为例，桌面版请把 `web` 全部换成 `desktop`。可用 `$env:DSH_PROFILE`（在 DSH 的 shell 里）确认当前 profile。
+>
+> **如果你是在 DSH 插件页输入 GitHub 仓库地址安装的**（而不是解压本地目录）：从 Git 安装时 pnpm 只打包 `package.json` 的 `files` 白名单文件。1.9.2 曾漏掉 `runtime-intercept.js` 导致 `Cannot find module`；1.9.3 已修好，重装一次即可（桌面版 profile 是 `desktop`）：
+>
+> ```powershell
+> dsh plugin --profile desktop remove dsh-client-masquerade
+> dsh plugin --profile desktop add github:HolynnChen/dsh-client-masquerade#main
+> ```
+>
+> 插件页安装的话：先卸载，再重新输入仓库地址安装，然后彻底重启桌面版。
 
 
 把压缩包解压到任意**不含空格、便于输入**的目录，例如 `C:\dsh-plugins\`（解压后得到 `C:\dsh-plugins\dsh-client-masquerade\`），然后：
@@ -86,9 +95,9 @@ mask_client action=off provider=<线路id>
 
 | 现象 | 处理 |
 | --- | --- |
-| 启动日志 `skipping profile bundle "dsh-client-masquerade": ... is incompatible with dsh 0.3.0-rc.2` | 装的是 1.8.0 或更早版本：先 `dsh plugin --profile web remove dsh-client-masquerade`，再用本包 1.9.2 重装。不要 `allow-version --accept-risk` 强装旧版 |
-| 启用插件报 `1 entry did not activate ... Cannot find module './runtime-intercept.js'` | 更新不完整：只换了 `index.js`，缺 `runtime-intercept.js`。把 1.9.2 包里**全部文件**覆盖到插件目录，或执行 `dsh plugin --profile desktop remove dsh-client-masquerade` 后重新 `dsh plugin --profile desktop add "C:\dsh-plugins\dsh-client-masquerade"`，再彻底重启；1.9.2 后续版本已加降级保护，缺文件也能加载但运行时注入会关闭 |
-| 设置页报 `ENOENT: ... app.asar\dsh\node_modules\...` | 仍是 1.9.0 的旧代码驻留内存；升级到 1.9.2 并彻底重启桌面版后会自动启用运行时注入。仍不行才改用上面的 npm CLI 版 |
+| 启动日志 `skipping profile bundle "dsh-client-masquerade": ... is incompatible with dsh 0.3.0-rc.2` | 装的是 1.8.0 或更早版本：先 `dsh plugin --profile web remove dsh-client-masquerade`，再用本包 1.9.3 重装。不要 `allow-version --accept-risk` 强装旧版 |
+| 启用插件报 `1 entry did not activate ... Cannot find module './runtime-intercept.js'` | 更新不完整：只换了 `index.js`，缺 `runtime-intercept.js`。把 1.9.3 包里**全部文件**覆盖到插件目录，或执行 `dsh plugin --profile desktop remove dsh-client-masquerade` 后重新 `dsh plugin --profile desktop add "C:\dsh-plugins\dsh-client-masquerade"`，再彻底重启；1.9.3 已加降级保护，缺文件也能加载但运行时注入会关闭 |
+| 设置页报 `ENOENT: ... app.asar\dsh\node_modules\...` | 仍是 1.9.0 的旧代码驻留内存；升级到 1.9.3 并彻底重启桌面版后会自动启用运行时注入。仍不行才改用上面的 npm CLI 版 |
 | 设置页里补丁显示「未应用」或 `list` 报 `uaPatch` / `bodyPatch` 不支持 | 确认 `dsh --version`，重启一次；再执行第 2 步。1.9.0 已通过 `profileContext.installAnchor` 定位安装目录 |
 | 伪装开了但网关回 401 | User-Agent 补丁没应用或没重启 `dsh web` |
 | 网关回裸 429/503，像渠道忙 | 打开**请求体伪装**并确认请求体补丁已应用；仍失败才是渠道池忙，用排队适配 |
@@ -106,4 +115,4 @@ dsh plugin --profile web remove dsh-client-masquerade
 ---
 
 打包内容：`dsh-client-masquerade\`（插件本体，含 `README.md`、`CHANGELOG.md`、`LICENSE`、`patches\`、`locale\`、`icon.svg`、`test\`）。
-本机（macOS，`dsh 0.3.0-rc.2`）已验证：安装成功、`mask_client` 工具与设置页槽位注册、补丁应用/还原字节级还原、77 项单测（73 通过 / 4 跳过）、两个手动补丁脚本在无 `DSH_*` 环境变量时也能定位安装目录。Windows 桌面版（app.asar 只读）由用户截图反馈，已在沙箱中复现并加入回归测试，1.9.2 增加运行时注入模式；npm CLI 版 Windows 实机安装、浏览器内设置页渲染与真实网关放行未验证。
+本机（macOS，`dsh 0.3.0-rc.2`）已验证：安装成功、`mask_client` 工具与设置页槽位注册、补丁应用/还原字节级还原、78 项单测（74 通过 / 4 跳过）、两个手动补丁脚本在无 `DSH_*` 环境变量时也能定位安装目录。Windows 桌面版（app.asar 只读）由用户截图反馈，已在沙箱中复现并加入回归测试，1.9.2 增加运行时注入模式、1.9.3 修复 GitHub 安装的打包清单；npm CLI 版 Windows 实机安装、浏览器内设置页渲染与真实网关放行未验证。

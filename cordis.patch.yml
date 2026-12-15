@@ -1,4 +1,4 @@
-# dsh-client-masquerade bundle patch (1.9.2 — verified on dsh 0.3.0-rc.2)
+# dsh-client-masquerade bundle patch (1.9.3 — verified on dsh 0.3.0-rc.2)
 #
 # This file is the `dsh.bundle.patch` layer of the package: when installed
 # through the official CLI —

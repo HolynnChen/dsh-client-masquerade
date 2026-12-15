@@ -4,6 +4,20 @@
 
 本文件从 1.8.0 起建立，更早的版本按 git 提交历史回溯整理。
 
+## [1.9.3] — 2026-12-15
+
+修复**通过 GitHub 仓库地址安装**（`dsh plugin --profile desktop add github:...` / 插件页输入仓库 URL）时插件无法启用的问题：`failed to import: Cannot find module './runtime-intercept.js'`。
+
+### Fixed
+
+- 根因：`package.json` 的 `files` 白名单没有包含 1.9.2 新增的 `runtime-intercept.js`。从 Git 仓库安装时 pnpm/npm 会按 `files` 打包，于是 `index.js` 更新了而新模块没被安装 —— 与「解压覆盖不完整」表现相同，但和用户的更新方式无关。
+- `files` 加入 `runtime-intercept.js`，`exports` 加入 `./runtime-intercept`；新增回归测试断言白名单与 exports，并用 `npm pack --dry-run --json` 验证打包清单（20 个文件，含 `runtime-intercept.js`）。
+- 文档补充 GitHub 仓库安装方式的重装步骤（`--profile desktop` + `github:HolynnChen/dsh-client-masquerade#main`），避免 pnpm 复用旧的 Git 解析结果。
+
+### Verified
+
+- 全套 `node --test test/*.test.js`：78 项，74 通过、4 跳过。
+
 ## [1.9.2] — 2026-12-15
 
 为 Windows 打包版桌面端（`app.asar` 只读）增加**无需文件补丁、无需重启**的运行时注入模式，桌面版自动启用。
@@ -31,7 +45,7 @@
 
 ### Verified
 
-- 新增 `test/runtime-intercept.test.js` 6 项：UA 归属覆盖/默认保留、`headerValue` 三种形状、请求体注入的加法性与幂等、fetch 拦截范围与开关头剥离、`installRuntimeMode` 的瀑布/fetch/还原、静态接线。全套 77 项，73 通过、4 跳过。
+- 新增 `test/runtime-intercept.test.js` 6 项：UA 归属覆盖/默认保留、`headerValue` 三种形状、请求体注入的加法性与幂等、fetch 拦截范围与开关头剥离、`installRuntimeMode` 的瀑布/fetch/还原、静态接线。全套 78 项，74 通过、4 跳过。
 - 本机 npm 版 recompose 后 `mask_client action=runtime state=on` 返回 `active/ua/body/waterfall/fetch=true`，`list` 带 `runtime` 字段，随后 `state=off` 关闭；文件补丁状态未受影响。
 - 未验证：Windows 桌面版实机、浏览器内设置页卡片渲染、真实网关 401/429/503 放行、模型发现请求的 UA 覆盖是否影响网关路由。
 
