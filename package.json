@@ -1,0 +1,80 @@
+{
+  "name": "dsh-client-masquerade",
+  "version": "1.9.0",
+  "description": "DeepSeek Harness plugin: make a custom llm-pi-ai provider route masquerade as Claude Code / Codex — spoofed client-identity headers, plus an opt-in request-body fingerprint for relays that gate on the body.",
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "plugin",
+    "llm",
+    "claude-code",
+    "codex",
+    "masquerade",
+    "headers"
+  ],
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./host.body": "./host.body.js",
+    "./client.body": "./client.body.js",
+    "./plugin": "./plugin.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-slots",
+        "@deepseek-ai/dsh-client-locale"
+      ]
+    }
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "host.body.js",
+    "client.body.js",
+    "plugin.js",
+    "cordis.patch.yml",
+    "patches",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18",
+    "dsh": ">=0.1.0-rc.6 <0.4.0-0"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.1",
+    "@deepseek-ai/dsh-llm": ">=0.1.0-rc.6 <0.4.0-0",
+    "@deepseek-ai/dsh-settings": ">=0.1.0-rc.6 <0.4.0-0",
+    "@deepseek-ai/dsh-tools": ">=0.1.0-rc.6 <0.4.0-0"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/cordis": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-llm": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-settings": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-tools": {
+      "optional": true
+    }
+  }
+}

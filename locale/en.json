@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Client masquerade",
+    "description": "Makes a custom llm-pi-ai provider route look like Claude Code or Codex to relays that fingerprint the client. Settings → Client masquerade lets you pick a route, apply or clear a preset, turn on an opt-in request-body fingerprint and queue adaptation, and apply or revert the runtime patches; the mask_client tool exposes the same actions to the model. Presets write spoofed identity headers into the selected provider profile, so they go out on every request to that route. The User-Agent patch is required for the spoofed user-agent to reach the wire, and the request-body patch is required for relays that check the body. Both patches edit installed third-party packages, need a restart of dsh web, and must be applied again after upgrading DSH or reinstalling packages. Sentinel tools injected by body masquerade are advertised to the model but not implemented. Compatible with DeepSeek Harness 0.1.x, 0.2.x and 0.3.x."
+  }
+}
