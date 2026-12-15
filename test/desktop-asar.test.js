@@ -44,6 +44,7 @@ function loadHost(existing, readable) {
     if (name === 'node:path') return path;
     if (name === 'node:crypto') return require('node:crypto');
     if (name === './patches/patch-lib.js') return PL;
+    if (name === './package.json') return { version: '1.9.1' };
     throw new Error('unexpected require: ' + name);
   };
   requireStub.resolve = () => { throw new Error('not resolvable in the fake layout'); };
@@ -128,6 +129,7 @@ test('client dictionaries and panel carry the Desktop diagnosis', () => {
   assert.match(client, /t\('desktopAsar'\)/);
   const host = fs.readFileSync(path.join(ROOT, 'index.js'), 'utf8');
   assert.match(host, /desktop: desktopPatchInfo\(\)/);
+  assert.match(host, /version: VERSION/);
 });
 
 test('manual patch CLI considers an app.asar.unpacked installation root', async () => {

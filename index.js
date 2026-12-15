@@ -23,6 +23,7 @@
 const NAME = 'dsh-client-masquerade';
 const NS = 'llm-pi-ai';
 const API_PATH = '/dsh-client-masquerade/api';
+const VERSION = require('./package.json').version;
 
 /**
  * Extra package-resolution roots learned from the running profile.
@@ -1316,6 +1317,7 @@ async function apply(ctx) {
       }
       return {
         ok: true,
+        version: VERSION,
         providers: listProviders(),
         registeredRoutes: registeredRoutes,
         uaPatch: uaPatchState(),
@@ -1474,7 +1476,8 @@ async function apply(ctx) {
     }));
   }
 
-  console.log(NAME + ' ready: llm-pi-ai spoof controller active');
+  console.log(NAME + ' v' + VERSION + ' ready: llm-pi-ai spoof controller active'
+    + (archiveTargets.size > 0 ? ' (Desktop app.asar: runtime patches unavailable)' : ''));
 }
 
 module.exports = {
