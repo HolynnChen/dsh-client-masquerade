@@ -1,9 +1,21 @@
-# dsh-client-masquerade 1.9.0 · Windows 安装说明
+# dsh-client-masquerade 1.9.1 · Windows 安装说明
 
 适配 **DeepSeek Harness 0.3.0-rc.2**（本机验证版本），同时兼容 0.1.x / 0.2.x / 0.3.x（`engines.dsh: >=0.1.0-rc.6 <0.4.0-0`）。
 解压后目录 `dsh-client-masquerade\` 就是插件包本体，下面所有命令在 **PowerShell** 里执行。也可以直接 `git clone` 本仓库，把克隆出来的目录当作下面的 `dsh-client-masquerade\`。
 
 ## 0. 先确认版本
+
+> ⚠️ **如果你用的是「DeepSeek Harness 桌面版」（安装目录里有 `resources\app.asar`）**：1.9.1 已能正确识别并提示，但桌面版的 `app.asar` 是只读归档，**User-Agent / 请求体这两个运行时补丁在桌面版上无法写入**。预设请求头与排队适配仍可用；要完整功能请改装 npm CLI 版（与桌面版可并存）：
+>
+> ```powershell
+> npm i -g @deepseek-ai/dsh
+> dsh --version
+> dsh plugin --profile web add "C:\dsh-plugins\dsh-client-masquerade"
+> dsh web
+> ```
+>
+> 然后按下面第 2、3 步操作。桌面版里点「全部应用」若曾出现 `ENOENT: ... app.asar\dsh\node_modules\...`，就是这个问题（1.9.0 的旧行为），升级到 1.9.1 后会显示中文提示而不是报错。
+
 
 ```powershell
 dsh --version
@@ -71,6 +83,7 @@ mask_client action=off provider=<线路id>
 | 现象 | 处理 |
 | --- | --- |
 | 启动日志 `skipping profile bundle "dsh-client-masquerade": ... is incompatible with dsh 0.3.0-rc.2` | 装的是 1.8.0 或更早版本：先 `dsh plugin --profile web remove dsh-client-masquerade`，再用本包 1.9.0 重装。不要 `allow-version --accept-risk` 强装旧版 |
+| 设置页报 `ENOENT: ... app.asar\dsh\node_modules\...` 或补丁卡片显示「桌面版只读」 | 正在用打包版桌面端；改用上面的 npm CLI 版 `dsh web`，或只用预设请求头与排队适配 |
 | 设置页里补丁显示「未应用」或 `list` 报 `uaPatch` / `bodyPatch` 不支持 | 确认 `dsh --version`，重启一次；再执行第 2 步。1.9.0 已通过 `profileContext.installAnchor` 定位安装目录 |
 | 伪装开了但网关回 401 | User-Agent 补丁没应用或没重启 `dsh web` |
 | 网关回裸 429/503，像渠道忙 | 打开**请求体伪装**并确认请求体补丁已应用；仍失败才是渠道池忙，用排队适配 |
@@ -88,4 +101,4 @@ dsh plugin --profile web remove dsh-client-masquerade
 ---
 
 打包内容：`dsh-client-masquerade\`（插件本体，含 `README.md`、`CHANGELOG.md`、`LICENSE`、`patches\`、`locale\`、`icon.svg`、`test\`）。
-本机（macOS，`dsh 0.3.0-rc.2`）已验证：安装成功、`mask_client` 工具与设置页槽位注册、补丁应用/还原字节级还原、66 项单测通过、两个手动补丁脚本在无 `DSH_*` 环境变量时也能定位安装目录。Windows 实机安装、浏览器内设置页渲染与真实网关放行未验证。
+本机（macOS，`dsh 0.3.0-rc.2`）已验证：安装成功、`mask_client` 工具与设置页槽位注册、补丁应用/还原字节级还原、71 项单测（67 通过 / 4 跳过）、两个手动补丁脚本在无 `DSH_*` 环境变量时也能定位安装目录。Windows 桌面版（app.asar 只读）由用户截图反馈，已在沙箱中复现并加入回归测试；npm CLI 版 Windows 实机安装、浏览器内设置页渲染与真实网关放行未验证。

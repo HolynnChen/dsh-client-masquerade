@@ -89,6 +89,7 @@ window.__ModuleLoader__.load({
 				patchesRevertedMsg: 'Patches reverted — restart dsh web to take effect.',
 				patchesAlreadyStock: 'Patches already reverted.',
 				uaUnsupported: 'Not available here — run node node_modules/dsh-client-masquerade/patches/apply-pi-ai-useragent-patch.mjs manually, then restart dsh web.',
+				desktopAsar: 'Desktop installation: app.asar is a read-only archive, so runtime patches cannot be written. Header presets and queue adaptation still work, but the User-Agent and request-body patches need the npm CLI build (npm i -g @deepseek-ai/dsh, then dsh web).',
 				cardHeaders: 'Wire headers',
 				headersCount: '{n}',
 				noHeaders: 'no extra headers on this route'
@@ -171,6 +172,7 @@ window.__ModuleLoader__.load({
 				patchesRevertedMsg: '补丁已还原，重启 dsh web 后生效。',
 				patchesAlreadyStock: '补丁已是原状。',
 				uaUnsupported: '此处不可用——请手动执行 node node_modules/dsh-client-masquerade/patches/apply-pi-ai-useragent-patch.mjs，然后重启 dsh web。',
+				desktopAsar: '当前是桌面版安装：app.asar 为只读归档，无法写入运行时补丁。伪装请求头预设与排队适配仍可用；User-Agent 与请求体补丁需要改用 npm CLI 版（npm i -g @deepseek-ai/dsh，然后 dsh web）。',
 				cardHeaders: '当前请求头',
 				headersCount: '{n}',
 				noHeaders: '该路由无额外请求头'
@@ -287,6 +289,15 @@ window.__ModuleLoader__.load({
 				? locale.bind('client-masquerade')
 				: (key, params) => interpolate(DICTS.en[key] !== undefined ? DICTS.en[key] : key, params);
 
+			/** Host error objects carry en/zh hints; prefer the active locale. */
+			const hintFor = (res) => {
+				if (!res) return '';
+				const snapshot = locale !== undefined ? locale.getLocale() : undefined;
+				const activeId = snapshot && typeof snapshot.active === 'string' ? snapshot.active : '';
+				const zh = activeId.toLowerCase().indexOf('zh') === 0;
+				return (zh && res.hintZh ? res.hintZh : (res.hint || '')) || res.error || '';
+			};
+
 			/** One patch row's display state, normalized across the three patches. */
 			const patchTone = (p) => {
 				if (p === null || p === undefined) return { label: t('pUnknown'), cls: '', title: '' };
@@ -310,7 +321,7 @@ window.__ModuleLoader__.load({
 			}
 
 			function MaskPanel() {
-				const [state, setState] = React.useState({ providers: [], selected: '', busy: false, message: '', error: '', uaPatch: null, variantPatch: null, bodyPatch: null, sentinelTools: [], patchBusy: false, patchMsg: '', patchError: '', queueBusy: false, bodyBusy: false, testing: false });
+				const [state, setState] = React.useState({ providers: [], selected: '', busy: false, message: '', error: '', uaPatch: null, variantPatch: null, bodyPatch: null, sentinelTools: [], desktop: null, patchBusy: false, patchMsg: '', patchError: '', queueBusy: false, bodyBusy: false, testing: false });
 				const [, setRev] = React.useState(0);
 
 				React.useEffect(() => {
@@ -330,7 +341,8 @@ window.__ModuleLoader__.load({
 							uaPatch: res && res.uaPatch ? res.uaPatch : null,
 							variantPatch: res && res.variantPatch ? res.variantPatch : null,
 							bodyPatch: res && res.bodyPatch ? res.bodyPatch : null,
-							sentinelTools: res && Array.isArray(res.sentinelTools) ? res.sentinelTools : []
+							sentinelTools: res && Array.isArray(res.sentinelTools) ? res.sentinelTools : [],
+							desktop: res && res.desktop ? res.desktop : null
 						}));
 					}).catch((err) => {
 						setState((s) => Object.assign({}, s, { busy: false, error: String(err && err.message ? err.message : err) }));
@@ -353,7 +365,7 @@ window.__ModuleLoader__.load({
 								}));
 								return refresh();
 							}
-							setState((s) => Object.assign({}, s, { patchBusy: false, patchError: res && res.error ? res.error : t('requestFailed') }));
+							setState((s) => Object.assign({}, s, { patchBusy: false, patchError: hintFor(res) || t('requestFailed') }));
 						})
 						.catch((err) => {
 							setState((s) => Object.assign({}, s, { patchBusy: false, patchError: String(err && err.message ? err.message : err) }));
@@ -374,7 +386,7 @@ window.__ModuleLoader__.load({
 								}));
 								return refresh();
 							}
-							setState((s) => Object.assign({}, s, { patchBusy: false, patchError: res && res.error ? res.error : t('requestFailed') }));
+							setState((s) => Object.assign({}, s, { patchBusy: false, patchError: hintFor(res) || t('requestFailed') }));
 						})
 						.catch((err) => {
 							setState((s) => Object.assign({}, s, { patchBusy: false, patchError: String(err && err.message ? err.message : err) }));
@@ -664,9 +676,11 @@ window.__ModuleLoader__.load({
 								el('span', { className: 'cmq-pwhat' }, r.what)
 							);
 						})),
-						uaSupported
-							? el('div', { className: 'cmq-help' }, t('restartHint'))
-							: el('div', { className: 'cmq-note' }, t('uaUnsupported'))
+						state.desktop && state.desktop.asarBlocked
+							? el('div', { className: 'cmq-note' }, t('desktopAsar'))
+							: (uaSupported
+								? el('div', { className: 'cmq-help' }, t('restartHint'))
+								: el('div', { className: 'cmq-note' }, t('uaUnsupported')))
 					)
 				);
 

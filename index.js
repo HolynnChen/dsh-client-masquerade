@@ -39,6 +39,75 @@ function addInstallRoot(dir) {
   if (typeof dir === 'string' && dir.length > 0 && installRoots.indexOf(dir) === -1) installRoots.push(dir);
 }
 
+/**
+ * Desktop / ASAR support (1.9.1).
+ *
+ * A packaged Desktop app keeps the CLI and its node_modules inside a read-only
+ * `app.asar` archive. Electron's asar-aware fs can stat and read those logical
+ * paths, but writes are refused (and an entry marked "unpacked" whose physical
+ * copy is absent fails with ENOENT on open). Patching such a path therefore
+ * produces a raw `ENOENT: ... app.asar\\dsh\\node_modules\\...` in the settings
+ * page. DSH's own packages map `.asar` to `.asar.unpacked` for native assets;
+ * do the same here: if a physically unpacked twin exists it is the real,
+ * writable file Electron loads, otherwise report a clear diagnosis instead of
+ * attempting a write.
+ */
+const ASAR_SEGMENT = /([\\/])([^\\/]*\.asar)(?=[\\/]|$)/i;
+const archiveTargets = new Set();
+const DESKTOP_ASAR_ERROR = 'Desktop installation is a read-only app.asar archive; runtime patches cannot be written there.';
+const DESKTOP_ASAR_HINT = 'Use the npm CLI build of DeepSeek Harness (npm i -g @deepseek-ai/dsh, then dsh web) to apply the User-Agent and request-body patches; Desktop app.asar is read-only.';
+const DESKTOP_ASAR_HINT_ZH = '桌面版安装目录是只读的 app.asar 归档，无法写入运行时补丁；请改用 npm CLI 版 DeepSeek Harness（npm i -g @deepseek-ai/dsh 后运行 dsh web），再应用 User-Agent 与请求体补丁。';
+
+/** Path of the physical `app.asar.unpacked` twin for an archive path, if any. */
+function asarUnpackedTwin(file) {
+  if (typeof file !== 'string') return undefined;
+  const m = ASAR_SEGMENT.exec(file);
+  if (m === null) return undefined;
+  return file.slice(0, m.index) + m[1] + m[2].replace(/\.asar$/i, '.asar.unpacked') + file.slice(m.index + m[0].length);
+}
+
+/**
+ * Resolve a package file to a patchable path. Prefers the physically unpacked
+ * twin of an archive entry; records archive-only targets as blocked.
+ */
+function patchFile(pkg, relPath) {
+  const file = findPackageFile(pkg, relPath);
+  if (file === undefined) return undefined;
+  const twin = asarUnpackedTwin(file);
+  if (twin !== undefined) {
+    if (existsSync(twin)) return twin;
+    archiveTargets.add(file);
+  }
+  return file;
+}
+
+function archiveBlocked(file) {
+  return file !== undefined && archiveTargets.has(file);
+}
+
+function desktopPatchInfo() {
+  return {
+    asar: archiveTargets.size > 0,
+    asarBlocked: archiveTargets.size > 0,
+    hint: DESKTOP_ASAR_HINT,
+    hintZh: DESKTOP_ASAR_HINT_ZH,
+    blockedTargets: Array.from(archiveTargets)
+  };
+}
+
+/** Shared "Desktop archive, nothing can be patched" result for state/apply calls. */
+function blockedPatchResult(file, extra) {
+  return Object.assign({
+    supported: false,
+    patched: null,
+    desktopAsar: true,
+    error: DESKTOP_ASAR_ERROR,
+    hint: DESKTOP_ASAR_HINT,
+    hintZh: DESKTOP_ASAR_HINT_ZH,
+    target: file === undefined ? null : file
+  }, extra === undefined ? {} : extra);
+}
+
 const { readFileSync, existsSync } = require('node:fs');
 const { dirname, join } = require('node:path');
 const { randomUUID } = require('node:crypto');
@@ -371,16 +440,17 @@ function findPackageFile(pkg, relPath) {
 
 /** Resolve the installed @deepseek-ai/dsh-llm-pi-ai lib/index.js path. */
 function resolvePiAiLib() {
-  return findPackageFile('@deepseek-ai/dsh-llm-pi-ai', join('lib', 'index.js'));
+  return patchFile('@deepseek-ai/dsh-llm-pi-ai', join('lib', 'index.js'));
 }
 
 /** Inspect the pi-ai user-agent patch state (supported=false when dsh-llm-pi-ai is missing). */
 function uaPatchState() {
+  const target = resolvePiAiLib();
+  if (archiveBlocked(target)) return blockedPatchResult(target);
   try {
-    const target = resolvePiAiLib();
     return { supported: true, patched: isUserAgentPatched(readFileSync(target, 'utf8')), target: target };
   } catch (e) {
-    return { supported: false, patched: null, error: String(e && e.message ? e.message : e) };
+    return { supported: false, patched: null, error: String(e && e.message ? e.message : e), target: target === undefined ? null : target };
   }
 }
 
@@ -391,6 +461,7 @@ function uaPatchState() {
  */
 function applyUserAgentPatch() {
   const state = uaPatchState();
+  if (state.desktopAsar === true) return blockedPatchResult(state.target, { ok: false });
   if (state.error !== undefined) return { ok: false, error: state.error };
   if (state.patched) return { ok: true, alreadyPatched: true, restartRequired: false, target: state.target };
   try {
@@ -407,6 +478,7 @@ function applyUserAgentPatch() {
  */
 function revertUserAgentPatch() {
   const state = uaPatchState();
+  if (state.desktopAsar === true) return blockedPatchResult(state.target, { ok: true, skipped: true, alreadyStock: true, restartRequired: false });
   if (state.error !== undefined) return { ok: false, error: state.error };
   if (!state.patched) return { ok: true, alreadyStock: true, restartRequired: false, target: state.target };
   try {
@@ -427,6 +499,7 @@ function variantPatchState() {
     if (target === undefined) {
       return { supported: false, patched: null, error: '@anionex/dsh-vision-toolkit is not installed (variant patch not needed)' };
     }
+    if (archiveBlocked(target)) return blockedPatchResult(target);
     const src = readFileSync(target, 'utf8');
     if (variantRetryNative(src)) {
       // The installed build forwards the upstream policy itself, so there is
@@ -451,7 +524,7 @@ function variantPatchState() {
  * sibling package, which is exactly the layout we patch.
  */
 function resolvePiAiMessagesApi() {
-  return findPackageFile('@earendil-works/pi-ai', join('dist', 'api', 'anthropic-messages.js'));
+  return patchFile('@earendil-works/pi-ai', join('dist', 'api', 'anthropic-messages.js'));
 }
 
 /** Inspect the pi-ai body-masquerade patch state (supported=false when pi-ai is missing). */
@@ -460,6 +533,7 @@ function bodyPatchState() {
   if (target === undefined) {
     return { supported: false, patched: null, error: '@earendil-works/pi-ai is not installed' };
   }
+  if (archiveBlocked(target)) return blockedPatchResult(target);
   try {
     return { supported: true, patched: readFileSync(target, 'utf8').includes(BODY_MARKER), target: target };
   } catch (e) {
@@ -481,11 +555,20 @@ function bodyPatchState() {
  */
 function applyPatches() {
   const ua = applyUserAgentPatch();
+  if (ua.desktopAsar === true) {
+    return {
+      ok: false, desktopAsar: true, error: DESKTOP_ASAR_ERROR,
+      hint: DESKTOP_ASAR_HINT, hintZh: DESKTOP_ASAR_HINT_ZH,
+      uaPatch: ua, bodyPatch: bodyPatchState(), variantPatch: variantPatchState()
+    };
+  }
   if (!ua.ok) return { ok: false, error: ua.error };
   const result = { ok: true, uaPatch: ua };
   const bodyTarget = resolvePiAiMessagesApi();
   if (bodyTarget === undefined) {
     result.bodyPatch = { ok: false, error: '@earendil-works/pi-ai is not installed', target: null };
+  } else if (archiveBlocked(bodyTarget)) {
+    result.bodyPatch = blockedPatchResult(bodyTarget, { ok: false });
   } else {
     try {
       const r = applyBodyPatch(bodyTarget);
@@ -497,6 +580,8 @@ function applyPatches() {
   const variantTarget = resolveVisionToolkitVariants();
   if (variantTarget === undefined) {
     result.variantPatch = { ok: true, skipped: true, alreadyPatched: false, restartRequired: false, target: null };
+  } else if (archiveBlocked(variantTarget)) {
+    result.variantPatch = blockedPatchResult(variantTarget, { ok: false });
   } else {
     try {
       const r = applyVariantRetryPatch(variantTarget);
@@ -516,11 +601,20 @@ function applyPatches() {
  */
 function revertPatches() {
   const ua = revertUserAgentPatch();
+  if (ua.desktopAsar === true) {
+    return {
+      ok: true, skipped: true, desktopAsar: true,
+      hint: DESKTOP_ASAR_HINT, hintZh: DESKTOP_ASAR_HINT_ZH,
+      uaPatch: ua, bodyPatch: bodyPatchState(), variantPatch: variantPatchState()
+    };
+  }
   if (!ua.ok) return { ok: false, error: ua.error };
   const result = { ok: true, uaPatch: ua };
   const bodyTarget = resolvePiAiMessagesApi();
   if (bodyTarget === undefined) {
     result.bodyPatch = { ok: true, skipped: true, alreadyStock: true, restartRequired: false, target: null };
+  } else if (archiveBlocked(bodyTarget)) {
+    result.bodyPatch = blockedPatchResult(bodyTarget, { ok: true, skipped: true, alreadyStock: true, restartRequired: false });
   } else {
     try {
       const r = revertBodyPatch(bodyTarget);
@@ -532,6 +626,8 @@ function revertPatches() {
   const variantTarget = resolveVisionToolkitVariants();
   if (variantTarget === undefined) {
     result.variantPatch = { ok: true, skipped: true, alreadyStock: true, restartRequired: false, target: null };
+  } else if (archiveBlocked(variantTarget)) {
+    result.variantPatch = blockedPatchResult(variantTarget, { ok: true, skipped: true, alreadyStock: true, restartRequired: false });
   } else {
     try {
       const r = revertVariantRetryPatch(variantTarget);
@@ -548,6 +644,10 @@ function revertPatches() {
 /** Warn loudly when the pi-ai user-agent patch is missing (the #1 "disguise written but gateway 401" cause). */
 function checkUserAgentPatch() {
   const state = uaPatchState();
+  if (state.desktopAsar === true) {
+    console.warn('[client-masquerade] ' + DESKTOP_ASAR_ERROR + ' ' + DESKTOP_ASAR_HINT);
+    return;
+  }
   if (state.error !== undefined) {
     console.warn('[client-masquerade] could not verify dsh-llm-pi-ai patch state: ' + state.error);
     return;
@@ -574,6 +674,10 @@ function checkBodyPatch(providers) {
     });
   if (wanted.length === 0) return; // nobody asked for it; an unpatched pi-ai is fine
   const state = bodyPatchState();
+  if (state.desktopAsar === true) {
+    console.warn('[client-masquerade] provider(s) ' + wanted.join(', ') + ' ask for request-body masquerade, but ' + DESKTOP_ASAR_ERROR + ' ' + DESKTOP_ASAR_HINT);
+    return;
+  }
   if (state.error !== undefined) {
     console.warn('[client-masquerade] could not verify the pi-ai body-masquerade patch state: ' + state.error);
     return;
@@ -592,7 +696,7 @@ function checkBodyPatch(providers) {
  * Returns undefined when the package is not installed.
  */
 function resolveVisionToolkitVariants() {
-  return findPackageFile('@anionex/dsh-vision-toolkit', join('lib', 'image-input-variants.js'));
+  return patchFile('@anionex/dsh-vision-toolkit', join('lib', 'image-input-variants.js'));
 }
 
 /**
@@ -605,6 +709,7 @@ function resolveVisionToolkitVariants() {
 function checkVariantRetryPatch() {
   const target = resolveVisionToolkitVariants();
   if (target === undefined) return; // vision-toolkit not installed; nothing to patch
+  if (archiveBlocked(target)) return; // Desktop archive: reported by checkUserAgentPatch
   try {
     const src = readFileSync(target, 'utf8');
     if (variantRetryNative(src)) return; // upstream forwards the policy itself now
@@ -1216,6 +1321,7 @@ async function apply(ctx) {
         uaPatch: uaPatchState(),
         bodyPatch: bodyPatchState(),
         variantPatch: variantPatchState(),
+        desktop: desktopPatchInfo(),
         // What body masquerade would advertise to the model: read-only tools,
         // named here so the cost is visible without reading the patch.
         sentinelTools: FINGERPRINT.sentinelTools.map((tool) => tool.name)

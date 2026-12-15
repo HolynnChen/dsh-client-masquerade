@@ -4,6 +4,29 @@
 
 本文件从 1.8.0 起建立，更早的版本按 git 提交历史回溯整理。
 
+## [1.9.1] — 2026-12-15
+
+修复 Windows 打包版桌面端（Desktop / `app.asar`）上点「全部应用」弹出 `ENOENT: ... app.asar\dsh\node_modules\@deepseek-ai\dsh-llm-pi-ai\lib\index.js` 的问题。
+
+### Fixed
+
+- 桌面端把 CLI 与其 `node_modules` 放在只读 `app.asar` 归档里；归档感知的 fs 能 `stat` 到逻辑路径，但读取/写入会失败。1.9.0 的 `findPackageFile()` 因此把归档路径当成可写目标，设置页直接显示原始 ENOENT。
+- `patchFile()` 现在先把 `.asar` 路径映射到物理的 `app.asar.unpacked` 孪生路径（与 DSH 自身处理原生资源的方式一致）：若该真实文件存在且可写，就对它打补丁；否则记为 `archiveTargets` 阻塞目标。
+- 阻塞时 `uaPatchState()` / `bodyPatchState()` / `variantPatchState()` 返回 `desktopAsar: true` 与 `hint`/`hintZh`（中英文建议），`applyPatches()` 返回带建议的 `ok:false`，`revertPatches()` 成为无操作，启动告警改说人话，不再抛 ENOENT。
+- `mask_client action=list` 新增 `desktop: { asar, asarBlocked, hint, hintZh, blockedTargets }`；设置页补丁卡片显示本地化说明并隐藏「全部应用 / 全部还原」按钮；`applyPatch`/`unpatch` 的错误横幅优先显示本地化 `hint`/`hintZh`。
+- 手动补丁 CLI 在归档安装上也会指向可写的解包副本（由 `profileContext.installAnchor` / `resolve-install.mjs` 的布局推导得到真实路径）。
+
+### Docs
+
+- README 新增「桌面版（Desktop / `app.asar`）的限制」章节与排错条目；Windows 安装说明在开头给出 npm CLI 版替代方案（`npm i -g @deepseek-ai/dsh` → `dsh plugin --profile web add ...` → `dsh web`）。
+- 明确桌面版可用/不可用范围：预设请求头（UA 会被 DSH 归属头覆盖）、排队适配仍可用；UA 补丁与请求体指纹无法生效。
+
+### Verified
+
+- 新增 `test/desktop-asar.test.js`：沙箱假 fs 复现归档只读布局、解包副本布局与 Windows / POSIX 路径映射；共 5 项测试。全套 `node --test test/*.test.js`：71 项，67 通过、4 跳过。
+- 本机 npm 版安装 recompose 后 `mask_client action=list` 返回 `desktop.asarBlocked: false`，`uaPatch`/`bodyPatch` 状态不变（无回归）。
+- 未验证：Windows 桌面版实机上 `app.asar.unpacked` 是否解包出这两个 JS 包（因此不能保证桌面版可以打补丁）；浏览器内设置页逐卡片渲染；真实网关放行。
+
 ## [1.9.0] — 2026-12-15
 
 适配 **DeepSeek Harness 0.3.0-rc.2**（本机版本），并作为可离线分发给 Windows 的本地目录包。1.8.0 的双形态兼容代码全部保留，因此仍支持 0.1.x / 0.2.x。

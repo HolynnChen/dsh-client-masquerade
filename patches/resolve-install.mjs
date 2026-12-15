@@ -20,6 +20,17 @@ export function installationRoots() {
   const roots = [];
   const add = (dir) => {
     if (typeof dir === 'string' && dir.length > 0 && roots.indexOf(dir) === -1) roots.push(dir);
+    // Desktop packs the CLI inside a read-only app.asar. A plain `node` on
+    // PATH cannot traverse the archive, but electron-builder unpacks some
+    // packages into app.asar.unpacked as real, writable files; DSH itself uses
+    // this mapping for native resources, so try that twin as a second root.
+    if (typeof dir === 'string') {
+      const m = /([\\/])([^\\/]*\.asar)(?=[\\/]|$)/i.exec(dir);
+      if (m !== null) {
+        const twin = dir.slice(0, m.index) + m[1] + m[2].replace(/\.asar$/i, '.asar.unpacked') + dir.slice(m.index + m[0].length);
+        if (roots.indexOf(twin) === -1) roots.push(twin);
+      }
+    }
   };
   const addChildren = (dir, suffix) => {
     try {

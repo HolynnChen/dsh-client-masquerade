@@ -3,13 +3,13 @@
 **DeepSeek Harness 插件：让自定义模型伪装成 Claude Code / Codex 客户端**
 **A DeepSeek Harness plugin: make a custom model masquerade as a Claude Code / Codex client.**
 
-> 本仓库是 [ymh0000123/dsh-client-masquerade](https://github.com/ymh0000123/dsh-client-masquerade) 1.8.0 的 0.3.x 移植版（v1.9.0），保留原 MIT 许可证与版权声明；适配与验证细节见 [CHANGELOG.md](CHANGELOG.md)。Windows 离线安装请直接看 [INSTALL-WINDOWS.md](INSTALL-WINDOWS.md)。
+> 本仓库是 [ymh0000123/dsh-client-masquerade](https://github.com/ymh0000123/dsh-client-masquerade) 1.8.0 的 0.3.x 移植版（v1.9.1），保留原 MIT 许可证与版权声明；适配与验证细节见 [CHANGELOG.md](CHANGELOG.md)。Windows 离线安装请直接看 [INSTALL-WINDOWS.md](INSTALL-WINDOWS.md)。
 
 一些网关（如 agentrouter、claude-code-router 类代理）按请求头识别客户端并据此路由或放行。本插件把伪造的客户端身份头写入你的 `llm-pi-ai` provider 配置，随每次请求真实发到上游网关——一键开启/关闭/切换，带中英文设置页。
 
 ## 版本兼容 / Compatibility
 
-**一份代码同时服务 DSH 0.1.x / 0.2.x / 0.3.x**：补丁按运行时形态自动选锚点，宿主侧 API 双路径回退。1.8.0 起无需按 DSH 版本挑插件；**1.9.0 适配 0.3.0-rc.2**（本包即为此版本移植，并附带 Windows 安装说明）。
+**一份代码同时服务 DSH 0.1.x / 0.2.x / 0.3.x**：补丁按运行时形态自动选锚点，宿主侧 API 双路径回退。1.8.0 起无需按 DSH 版本挑插件；**1.9.0 适配 0.3.0-rc.2，1.9.1 修复 Windows 桌面版（app.asar）的诊断**（本包即为此版本移植，并附带 Windows 安装说明）。
 
 | 项 | 要求 |
 | --- | --- |
@@ -29,6 +29,27 @@
 | 版本门禁 | `engines.dsh: >=0.1.0-rc.6 <0.3.0` | 运行 0.3.0-rc.2 | 放宽为 `>=0.1.0-rc.6 <0.4.0-0`，三个可选 peer 同步放宽；`./locale/*.json` 与 `./icon` 让插件页显示中英文标题与图标 |
 
 > 0.3.x 里 `settings.describe()` / `mutate()`、`ctx.tools.register(defineTool())`、`llm.stream()` / `listProviders()` / `providerRetryPolicy()`、`settings.section` 槽位与 `window.__ModuleLoader__` 客户端清单的形状都与 0.2.x 一致，因此 1.8.0 的双形态兼容代码原样保留。
+
+### 桌面版（Desktop / `app.asar`）的限制
+
+打包版桌面端把 `@deepseek-ai/dsh` 及其 `node_modules` 放在只读的 `app.asar` 归档里（Windows 路径类似 `C:\Users\<你>\AppData\Local\Programs\DeepSeek Harness\resources\app.asar\dsh\...`）。**归档内的文件不能写入，运行时补丁（User-Agent 补丁、请求体补丁）在桌面版上无法应用**；归档感知的 fs 能 `stat` 到这些逻辑路径，但 `open`/写入会失败，1.9.0 会把原始 `ENOENT: ... app.asar ...` 直接弹在设置页上。
+
+1.9.1 的处理：
+
+- 自动把 `.asar` 路径映射到物理的 `app.asar.unpacked` 孪生路径；若桌面版确实解包出了可写的真实文件，就对它打补丁（DSH 自己的原生资源也用这个映射）。
+- 没有可写副本时，明确报「Desktop `app.asar` 只读，补丁不可用」并给出中英文建议，而不是抛 ENOENT；设置页补丁卡片显示提示、隐藏「全部应用/全部还原」按钮；`mask_client` 的 `list` 带 `desktop.asarBlocked`，`patch` 返回带 `hint`/`hintZh` 的清晰失败，`unpatch` 成为无操作。
+- 桌面版上**仍可用**：预设请求头（除 `user-agent` 会被 DSH 归属头覆盖）、排队适配、`on`/`off`/`body` 开关的写入。**不可用**：UA 补丁生效、请求体指纹生效。
+
+**要用完整功能，请改用 npm CLI 版**（与桌面版可并存，profile 不同）：
+
+```powershell
+npm i -g @deepseek-ai/dsh
+dsh --version
+dsh plugin --profile web add "C:\dsh-plugins\dsh-client-masquerade"
+dsh web
+```
+
+然后按 [INSTALL-WINDOWS.md](INSTALL-WINDOWS.md) 的第 2、3 步应用补丁并重启。详见该文档「桌面版 Desktop（app.asar）」章节。
 
 ---
 
@@ -222,7 +243,7 @@ dsh web                           # 重启后补丁生效
 - **设置页视觉**：只在浏览器外验证了 RPC 与 bundle 加载，没做逐卡片截图确认。
 - **动态模式**：`host.body.js` / `client.body.js` 未按 0.2.x 重写，0.2.x 请只用安装模式。
 
-## 适配 DeepSeek Harness 0.3.0-rc.2（1.9.0）
+## 适配 DeepSeek Harness 0.3.0-rc.2（1.9.0 / 1.9.1）
 
 这次移植的差别集中在 **WebServer 准入**，其余 0.2.x 兼容代码全部保留。详见开头「0.3.0-rc.2 上改了什么」表。
 
@@ -235,7 +256,7 @@ dsh plugin --profile web add "C:\解压目录\dsh-client-masquerade"        # �
 
 然后在设置页 **运行时补丁 → 全部应用**（或让模型执行 `mask_client action=patch`），重启 `dsh web`。用 `mask_client action=list` 检查 `uaPatch.patched` / `bodyPatch.patched` 是否为 `true`。
 
-### 1.9.0 已验证 / 未验证
+### 1.9.0 / 1.9.1 已验证 / 未验证
 
 在 macOS + Node v24.12.0 + `dsh 0.3.0-rc.2` 上做了静态、离线与真机安装验证：
 
@@ -252,6 +273,9 @@ dsh plugin --profile web add "C:\解压目录\dsh-client-masquerade"        # �
 | Host 工具 | `Tool.listTools` 中 `mask_client` 已注册，参数 schema 完整；`mask_client action=list` 返回 5 条 provider、7 条 registeredRoutes、三个补丁状态（均为 `patched: false` / 不适用）与哨兵工具 |
 | 面板路由与客户端 | 未带凭证 `POST /dsh-client-masquerade/api` 回 **401**（路由已注册且被 0.3 准入挡住）；`Slots.listSubTree` 的 `settings.section` occupants 含 `registrant: "dsh-client-masquerade"`、`id: "client-masquerade"`、`active: true` |
 | 真机补丁往返 | `mask_client action=patch` → `action=unpatch`：UA 与请求体两个补丁都成功应用/还原，SHA-256 与操作前**完全一致**（未重启，运行中的进程不受影响） |
+| 桌面版诊断（1.9.1） | 用假 fs 在沙箱里复现 Windows 桌面版的 `app.asar` 只读布局：`uaPatchState()` 返回 `desktopAsar: true` 与中英文建议而非 ENOENT；`applyPatches()` 返回带 `hint`/`hintZh` 的失败；`app.asar.unpacked` 物理副本存在时改打该副本。4 项新增回归测试 |
+| 真机 `list`（1.9.1） | npm 版安装返回 `desktop.asarBlocked: false`，`uaPatch`/`bodyPatch` 状态不变，无回归 |
+| 单元测试（1.9.1） | `node --test test/*.test.js`：71 项，67 通过、4 跳过（参考 profile 未装 pi-ai） |
 
 尚未验证：真实网关上的 401/429/503 线上放行（没有可用于测试的第三方 Key 与网关）；设置页逐卡片的视觉渲染与带凭证的面板 RPC（未做浏览器内操作）；Windows 实机安装（本包按 Windows 路径与 PowerShell 语法给出命令，但未在 Windows 上运行过）。
 
@@ -277,6 +301,8 @@ dsh plugin --profile web add "C:\解压目录\dsh-client-masquerade"        # �
 | `queued` (429/503) | 伪装**已生效**仍失败 | 此时才是渠道池真忙（真实 Claude Code CLI 同样会被拒）。开启**排队适配**让 agent 等得起 |
 
 > 交叉验证的可靠办法：把**同一个 Key** 填进 Claude Code（`ANTHROPIC_BASE_URL` + `ANTHROPIC_AUTH_TOKEN`）跑一次。**注意这个验证只能证伪不能证实**：Claude Code 能用、DSH 不能用，恰恰是请求体指纹校验的典型表现（真实 CLI 的请求体天然合格），并不说明 Key 有问题。
+
+**设置页出现 `ENOENT: ... app.asar\\dsh\\node_modules\\...`（Windows 桌面版）**：这是 1.9.0 在打包版桌面端上试图写 `app.asar` 只读归档造成的，不是插件装错。升级到 1.9.1 后会显示明确的中英文提示且不再抛原始错误；要用 UA / 请求体补丁，请按上面「桌面版（Desktop / `app.asar`）的限制」改用 npm CLI 版 `dsh web`。
 
 ## 请求体指纹：anyrouter 系网关真正在校验什么
 
