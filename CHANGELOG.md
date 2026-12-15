@@ -4,6 +4,36 @@
 
 本文件从 1.8.0 起建立，更早的版本按 git 提交历史回溯整理。
 
+## [1.9.2] — 2026-12-15
+
+为 Windows 打包版桌面端（`app.asar` 只读）增加**无需文件补丁、无需重启**的运行时注入模式，桌面版自动启用。
+
+### Added
+
+- `runtime-intercept.js`（新模块）：
+  - `GuardedHeaders` —— 真正的 `Headers` 子类，在已配置 `user-agent` 时忽略归属头覆盖；通过 `ctx.on('llm-pi-ai/request-headers', ..., { prepend: true })` 返回，挡住 `requestHeaders()` 在所有 contributor 之后执行的 `headers.set('user-agent', attribution)`。Cordis waterfall 返回最外层监听器的返回值，这是唯一不写文件又能做按线路 UA 伪装的缝。
+  - 窄范围 `globalThis.fetch` 拦截器 —— 只处理带 `x-dsh-body-masquerade` 开关头的请求，按磁盘补丁 `applyDshClientMasquerade()` 的相同形状改写最终 JSON 请求体（JSON `metadata.user_id` 含 UUID 形 `session_id`、Claude Code 身份 system 块、Glob/Grep/Read 哨兵工具并附「不可调用」描述），随后剥掉开关头；按 URL 匹配已配置线路时也可覆盖 `User-Agent`（覆盖模型发现这类绕过瀑布的调用）。其他请求原样透传，异常一律吞掉不影响调用。
+  - `installRuntimeMode(ctx, deps)` 用 `ctx.on()` / `ctx.effect()` 注册并在卸载时还原 `globalThis.fetch`。
+- `mask_client action=runtime state=on|off`；`action=list` 新增 `runtime: { active, ua, body, waterfall, fetch, sessionId }`；工具描述与设置页补丁卡片同步（中英文 `runtimeMode` 文案）。
+- 检测到 `app.asar` 只读（`archiveTargets` 非空）时自动 `runtime.enable()`；启动日志标明 `runtime (patch-free) injection enabled`。
+
+### Research / 为什么可行
+
+- 只读归档：DSH 只做 `.asar` → `.asar.unpacked` 的**路径字符串映射**用于原生资源，不提供 `@electron/asar`、归档重写工具或 ASAR 完整性说明；解包集合推断均为原生二进制/资源，两个目标 JS 包没有证据被解包。
+- 排除的路径：Host 无 `--require` / `NODE_OPTIONS` / `Module._load` 注入点（`NODE_OPTIONS` 是 `dsh-app-boot` 明确禁止从 `.env` 设置的启动变量）；bundle patch 的 `insert` 只能追加，行顺序不携带加载语义，插件无法排到 `llm-pi-ai` 之前；`llm/stream` 的请求对象深冻结、`next()` 无参、`GenerateOptions` 无 `headers` 字段；`attributionHeaders()` 只读自身 package.json 版本与 `DSH_USER_AGENT_SUFFIX`（仅能追加一个 RFC 9110 token，不能替换）。
+- `@anthropic-ai/sdk` 的 `PiAnthropic` 在构造时经 `Shims.getDefaultFetch()` 取全局 `fetch`，因此请求级拦截可在归档只读时生效。
+- ⚠️ 该模式为**实验性、非官方背书**：返回 `Headers` 子类是文档化瀑布契约的延展（仍是真正的 `Headers`，运行时无类型检查），全局 fetch 拦截只匹配本插件自己的开关头/线路。真实网关放行与 Windows 桌面版实机行为未验证。
+
+### Fixed
+
+- `test/host-entry.test.js` 的退避抖动断言偶发失败：`queueDelay()` 用 `Math.random()`，测试现固定随机源。
+
+### Verified
+
+- 新增 `test/runtime-intercept.test.js` 6 项：UA 归属覆盖/默认保留、`headerValue` 三种形状、请求体注入的加法性与幂等、fetch 拦截范围与开关头剥离、`installRuntimeMode` 的瀑布/fetch/还原、静态接线。全套 77 项，73 通过、4 跳过。
+- 本机 npm 版 recompose 后 `mask_client action=runtime state=on` 返回 `active/ua/body/waterfall/fetch=true`，`list` 带 `runtime` 字段，随后 `state=off` 关闭；文件补丁状态未受影响。
+- 未验证：Windows 桌面版实机、浏览器内设置页卡片渲染、真实网关 401/429/503 放行、模型发现请求的 UA 覆盖是否影响网关路由。
+
 ## [1.9.1] — 2026-12-15
 
 修复 Windows 打包版桌面端（Desktop / `app.asar`）上点「全部应用」弹出 `ENOENT: ... app.asar\dsh\node_modules\@deepseek-ai\dsh-llm-pi-ai\lib\index.js` 的问题。

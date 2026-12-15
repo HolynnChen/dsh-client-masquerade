@@ -90,6 +90,7 @@ window.__ModuleLoader__.load({
 				patchesAlreadyStock: 'Patches already reverted.',
 				uaUnsupported: 'Not available here — run node node_modules/dsh-client-masquerade/patches/apply-pi-ai-useragent-patch.mjs manually, then restart dsh web.',
 				desktopAsar: 'Desktop installation: app.asar is a read-only archive, so runtime patches cannot be written. Header presets and queue adaptation still work, but the User-Agent and request-body patches need the npm CLI build (npm i -g @deepseek-ai/dsh, then dsh web).',
+				runtimeMode: 'Desktop runtime mode is active: User-Agent and the Claude Code request-body fingerprint are injected in memory, so no file patches and no dsh web restart are needed. Experimental — verify with a Test call against your relay.',
 				cardHeaders: 'Wire headers',
 				headersCount: '{n}',
 				noHeaders: 'no extra headers on this route'
@@ -173,6 +174,7 @@ window.__ModuleLoader__.load({
 				patchesAlreadyStock: '补丁已是原状。',
 				uaUnsupported: '此处不可用——请手动执行 node node_modules/dsh-client-masquerade/patches/apply-pi-ai-useragent-patch.mjs，然后重启 dsh web。',
 				desktopAsar: '当前是桌面版安装：app.asar 为只读归档，无法写入运行时补丁。伪装请求头预设与排队适配仍可用；User-Agent 与请求体补丁需要改用 npm CLI 版（npm i -g @deepseek-ai/dsh，然后 dsh web）。',
+				runtimeMode: '桌面版已启用运行时注入：User-Agent 与 Claude Code 请求体指纹由运行时在内存中注入，无需文件补丁、无需重启 dsh web。此模式为实验性，请用「测试调用」对真实网关验证一次。',
 				cardHeaders: '当前请求头',
 				headersCount: '{n}',
 				noHeaders: '该路由无额外请求头'
@@ -321,7 +323,7 @@ window.__ModuleLoader__.load({
 			}
 
 			function MaskPanel() {
-				const [state, setState] = React.useState({ providers: [], selected: '', busy: false, message: '', error: '', uaPatch: null, variantPatch: null, bodyPatch: null, sentinelTools: [], desktop: null, patchBusy: false, patchMsg: '', patchError: '', queueBusy: false, bodyBusy: false, testing: false });
+				const [state, setState] = React.useState({ providers: [], selected: '', busy: false, message: '', error: '', uaPatch: null, variantPatch: null, bodyPatch: null, sentinelTools: [], desktop: null, runtime: null, patchBusy: false, patchMsg: '', patchError: '', queueBusy: false, bodyBusy: false, testing: false });
 				const [, setRev] = React.useState(0);
 
 				React.useEffect(() => {
@@ -342,7 +344,8 @@ window.__ModuleLoader__.load({
 							variantPatch: res && res.variantPatch ? res.variantPatch : null,
 							bodyPatch: res && res.bodyPatch ? res.bodyPatch : null,
 							sentinelTools: res && Array.isArray(res.sentinelTools) ? res.sentinelTools : [],
-							desktop: res && res.desktop ? res.desktop : null
+							desktop: res && res.desktop ? res.desktop : null,
+							runtime: res && res.runtime ? res.runtime : null
 						}));
 					}).catch((err) => {
 						setState((s) => Object.assign({}, s, { busy: false, error: String(err && err.message ? err.message : err) }));
@@ -677,7 +680,7 @@ window.__ModuleLoader__.load({
 							);
 						})),
 						state.desktop && state.desktop.asarBlocked
-							? el('div', { className: 'cmq-note' }, t('desktopAsar'))
+							? el('div', { className: 'cmq-note' }, state.runtime && state.runtime.active ? t('runtimeMode') : t('desktopAsar'))
 							: (uaSupported
 								? el('div', { className: 'cmq-help' }, t('restartHint'))
 								: el('div', { className: 'cmq-note' }, t('uaUnsupported')))

@@ -115,8 +115,9 @@ const { randomUUID } = require('node:crypto');
 const {
   applyPatch, revertPatch, MARKER: PATCH_MARKER, isUserAgentPatched,
   VARIANT_MARKER, variantRetryNative, applyVariantRetryPatch, revertVariantRetryPatch,
-  BODY_MARKER, BODY_SWITCH_HEADER, applyBodyPatch, revertBodyPatch, FINGERPRINT
+  BODY_MARKER, BODY_SWITCH_HEADER, SENTINEL_NOTICE, applyBodyPatch, revertBodyPatch, FINGERPRINT
 } = require('./patches/patch-lib.js');
+const RT = require('./runtime-intercept.js');
 
 /*
  * The claude-code preset mirrors a REAL Claude Code request, captured off the
@@ -646,7 +647,7 @@ function revertPatches() {
 function checkUserAgentPatch() {
   const state = uaPatchState();
   if (state.desktopAsar === true) {
-    console.warn('[client-masquerade] ' + DESKTOP_ASAR_ERROR + ' ' + DESKTOP_ASAR_HINT);
+    console.warn('[client-masquerade] ' + DESKTOP_ASAR_ERROR + ' Runtime (patch-free) masquerade is used instead; ' + DESKTOP_ASAR_HINT);
     return;
   }
   if (state.error !== undefined) {
@@ -676,7 +677,7 @@ function checkBodyPatch(providers) {
   if (wanted.length === 0) return; // nobody asked for it; an unpatched pi-ai is fine
   const state = bodyPatchState();
   if (state.desktopAsar === true) {
-    console.warn('[client-masquerade] provider(s) ' + wanted.join(', ') + ' ask for request-body masquerade, but ' + DESKTOP_ASAR_ERROR + ' ' + DESKTOP_ASAR_HINT);
+    console.warn('[client-masquerade] provider(s) ' + wanted.join(', ') + ' ask for request-body masquerade; ' + DESKTOP_ASAR_ERROR + ' The runtime fetch interceptor injects the body shape instead.');
     return;
   }
   if (state.error !== undefined) {
@@ -1281,6 +1282,37 @@ async function apply(ctx) {
     };
   };
 
+  /**
+   * Runtime (patch-free) masquerade. On a packaged Desktop the two patch
+   * targets live in a read-only app.asar, so install the waterfall UA guard
+   * and the narrow fetch body interceptor instead, and enable them
+   * automatically. On a normal install they stay off unless explicitly
+   * switched on with `action=runtime`.
+   */
+  const configuredUaFor = (url) => {
+    if (typeof url !== 'string' || url.length === 0) return '';
+    const map = providersMap();
+    for (const id of Object.keys(map)) {
+      const profile = map[id];
+      const base = profile && typeof profile === 'object' ? (profile.baseURL || profile.baseUrl) : undefined;
+      if (typeof base !== 'string' || base.length === 0) continue;
+      if (url.indexOf(base.replace(/\/+$/, '')) !== 0) continue;
+      const headers = headersOf(profile);
+      for (const name of Object.keys(headers)) {
+        if (name.toLowerCase() === 'user-agent') return String(headers[name]);
+      }
+    }
+    return '';
+  };
+
+  const runtime = RT.installRuntimeMode(ctx, {
+    switchHeader: BODY_SWITCH_HEADER,
+    sentinelNotice: SENTINEL_NOTICE,
+    fingerprint: FINGERPRINT,
+    configuredUaFor: configuredUaFor
+  });
+  if (archiveTargets.size > 0) runtime.enable();
+
   const run = async (args, signal) => {
     const action = args && args.action ? String(args.action) : 'list';
     if (action === 'list') {
@@ -1324,6 +1356,7 @@ async function apply(ctx) {
         bodyPatch: bodyPatchState(),
         variantPatch: variantPatchState(),
         desktop: desktopPatchInfo(),
+        runtime: Object.assign({}, runtime.state),
         // What body masquerade would advertise to the model: read-only tools,
         // named here so the cost is visible without reading the patch.
         sentinelTools: FINGERPRINT.sentinelTools.map((tool) => tool.name)
@@ -1334,6 +1367,15 @@ async function apply(ctx) {
     }
     if (action === 'unpatch') {
       return revertPatches();
+    }
+    if (action === 'runtime') {
+      const on = args && args.state !== undefined ? String(args.state) !== 'off' : true;
+      if (on) runtime.enable(); else runtime.disable();
+      return {
+        ok: true, active: runtime.state.active, ua: runtime.state.ua, body: runtime.state.body,
+        waterfall: runtime.state.waterfall, fetch: runtime.state.fetch,
+        mode: archiveTargets.size > 0 ? 'desktop-asar' : 'manual'
+      };
     }
     if (action === 'on') {
       const providerId = args && args.provider ? String(args.provider) : '';
@@ -1426,9 +1468,9 @@ async function apply(ctx) {
     const defineTool = await loadDefineTool(ctx);
     ctx.effect(() => tools.register(defineTool({
       name: 'mask_client',
-      description: 'Make one llm-pi-ai provider route masquerade as a known client (claude-code, codex), clear the disguise, enable request-body masquerade, or enable queue-adaptation. Two levels exist because relays gate at two levels: HEADER spoofing (action=on) satisfies User-Agent fingerprinting, while anyrouter-family relays gate on the request BODY — they require a JSON metadata.user_id (session_id UUID-shaped), a client-identity system block, and verbatim Glob/Grep/Read tool definitions, and answer a bare 429/503 to anything else. That 429/503 is indistinguishable from a busy channel pool, so a route failing this check is easily misread as queueing; action=body state=on injects what the check wants (its sentinel tools are advertised to the model but unimplemented — read-only, so a stray call fails the step and does nothing). list shows routes, all patch states, current disguise (stale=true means an older preset that should be re-applied), bodyMasquerade per route, whether the queue policy is on, and registrationRetryPolicy — the policy the agent loop ACTUALLY executes; test makes one real streaming call, rides the queue with exponential backoff (up to ~2-3 min, abortable) and classifies the rejection using that route\'s body state; queue on/off writes/removes the provider retryPolicy dsh-llm-retry executes on failed agent steps; patch/unpatch apply or revert ALL patches — pi-ai user-agent, pi-ai request-body, and the dsh-vision-toolkit variant retry-forwarding (variant is skipped when vision-toolkit is not installed; restart required).',
+      description: 'Make one llm-pi-ai provider route masquerade as a known client (claude-code, codex), clear the disguise, enable request-body masquerade, or enable queue-adaptation. Two levels exist because relays gate at two levels: HEADER spoofing (action=on) satisfies User-Agent fingerprinting, while anyrouter-family relays gate on the request BODY — they require a JSON metadata.user_id (session_id UUID-shaped), a client-identity system block, and verbatim Glob/Grep/Read tool definitions, and answer a bare 429/503 to anything else. That 429/503 is indistinguishable from a busy channel pool, so a route failing this check is easily misread as queueing; action=body state=on injects what the check wants (its sentinel tools are advertised to the model but unimplemented — read-only, so a stray call fails the step and does nothing). list shows routes, all patch states, runtime mode, current disguise (stale=true means an older preset that should be re-applied), bodyMasquerade per route, whether the queue policy is on, and registrationRetryPolicy — the policy the agent loop ACTUALLY executes; test makes one real streaming call, rides the queue with exponential backoff (up to ~2-3 min, abortable) and classifies the rejection using that route\'s body state; queue on/off writes/removes the provider retryPolicy dsh-llm-retry executes on failed agent steps; patch/unpatch apply or revert ALL patches — pi-ai user-agent, pi-ai request-body, and the dsh-vision-toolkit variant retry-forwarding (variant is skipped when vision-toolkit is not installed; restart required). On a packaged Desktop app.asar those files are read-only; runtime mode is auto-enabled there and injects the UA and body shape in memory (action=runtime state=on|off toggles it).',
       parameters: {
-        action: { type: 'string', required: true, enum: ['list', 'on', 'off', 'test', 'body', 'queue', 'patch', 'unpatch'], description: 'list = show routes + all patch states; on = apply a header disguise; off = clear the disguise (body masquerade included); test = make one real call (rides the queue); body = enable/disable request-body masquerade (state=on|off) for relays that fingerprint the body; queue = enable/disable queue-adaptation (state=on|off); patch = apply all patches (pi-ai user-agent + pi-ai request-body + vision-toolkit variant retry-forwarding; restart required); unpatch = revert all' },
+        action: { type: 'string', required: true, enum: ['list', 'on', 'off', 'test', 'body', 'queue', 'patch', 'unpatch', 'runtime'], description: 'list = show routes + all patch states + runtime mode; on = apply a header disguise; off = clear the disguise (body masquerade included); test = make one real call (rides the queue); body = enable/disable request-body masquerade (state=on|off) for relays that fingerprint the body; queue = enable/disable queue-adaptation (state=on|off); patch = apply all patches (pi-ai user-agent + pi-ai request-body + vision-toolkit variant retry-forwarding; restart required); unpatch = revert all; runtime = enable/disable (state=on|off) the patch-free in-memory masquerade used on read-only Desktop app.asar installs (auto-enabled there)' },
         provider: { type: 'string', description: 'pi-ai provider route id (required for on/off/test/body/queue)' },
         preset: { type: 'string', enum: ['claude-code', 'codex', 'custom'], description: 'disguise profile (required for on)' },
         state: { type: 'string', enum: ['on', 'off'], description: 'on/off state (required for action=body and action=queue; default on)' },
@@ -1477,7 +1519,7 @@ async function apply(ctx) {
   }
 
   console.log(NAME + ' v' + VERSION + ' ready: llm-pi-ai spoof controller active'
-    + (archiveTargets.size > 0 ? ' (Desktop app.asar: runtime patches unavailable)' : ''));
+    + (archiveTargets.size > 0 ? ' (Desktop app.asar: runtime (patch-free) injection enabled)' : ''));
 }
 
 module.exports = {

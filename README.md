@@ -3,13 +3,13 @@
 **DeepSeek Harness 插件：让自定义模型伪装成 Claude Code / Codex 客户端**
 **A DeepSeek Harness plugin: make a custom model masquerade as a Claude Code / Codex client.**
 
-> 本仓库是 [ymh0000123/dsh-client-masquerade](https://github.com/ymh0000123/dsh-client-masquerade) 1.8.0 的 0.3.x 移植版（v1.9.1），保留原 MIT 许可证与版权声明；适配与验证细节见 [CHANGELOG.md](CHANGELOG.md)。Windows 离线安装请直接看 [INSTALL-WINDOWS.md](INSTALL-WINDOWS.md)。
+> 本仓库是 [ymh0000123/dsh-client-masquerade](https://github.com/ymh0000123/dsh-client-masquerade) 1.8.0 的 0.3.x 移植版（v1.9.2），保留原 MIT 许可证与版权声明；适配与验证细节见 [CHANGELOG.md](CHANGELOG.md)。Windows 离线安装请直接看 [INSTALL-WINDOWS.md](INSTALL-WINDOWS.md)。
 
 一些网关（如 agentrouter、claude-code-router 类代理）按请求头识别客户端并据此路由或放行。本插件把伪造的客户端身份头写入你的 `llm-pi-ai` provider 配置，随每次请求真实发到上游网关——一键开启/关闭/切换，带中英文设置页。
 
 ## 版本兼容 / Compatibility
 
-**一份代码同时服务 DSH 0.1.x / 0.2.x / 0.3.x**：补丁按运行时形态自动选锚点，宿主侧 API 双路径回退。1.8.0 起无需按 DSH 版本挑插件；**1.9.0 适配 0.3.0-rc.2，1.9.1 修复 Windows 桌面版（app.asar）的诊断**（本包即为此版本移植，并附带 Windows 安装说明）。
+**一份代码同时服务 DSH 0.1.x / 0.2.x / 0.3.x**：补丁按运行时形态自动选锚点，宿主侧 API 双路径回退。1.8.0 起无需按 DSH 版本挑插件；**1.9.0 适配 0.3.0-rc.2，1.9.1 修复 Windows 桌面版（app.asar）的诊断，1.9.2 为桌面版增加无需补丁的运行时注入模式**（本包即为此版本移植，并附带 Windows 安装说明）。
 
 | 项 | 要求 |
 | --- | --- |
@@ -30,7 +30,7 @@
 
 > 0.3.x 里 `settings.describe()` / `mutate()`、`ctx.tools.register(defineTool())`、`llm.stream()` / `listProviders()` / `providerRetryPolicy()`、`settings.section` 槽位与 `window.__ModuleLoader__` 客户端清单的形状都与 0.2.x 一致，因此 1.8.0 的双形态兼容代码原样保留。
 
-### 桌面版（Desktop / `app.asar`）的限制
+### 桌面版（Desktop / `app.asar`）：1.9.2 起用「运行时注入」支持
 
 打包版桌面端把 `@deepseek-ai/dsh` 及其 `node_modules` 放在只读的 `app.asar` 归档里（Windows 路径类似 `C:\Users\<你>\AppData\Local\Programs\DeepSeek Harness\resources\app.asar\dsh\...`）。**归档内的文件不能写入，运行时补丁（User-Agent 补丁、请求体补丁）在桌面版上无法应用**；归档感知的 fs 能 `stat` 到这些逻辑路径，但 `open`/写入会失败，1.9.0 会把原始 `ENOENT: ... app.asar ...` 直接弹在设置页上。
 
@@ -38,7 +38,22 @@
 
 - 自动把 `.asar` 路径映射到物理的 `app.asar.unpacked` 孪生路径；若桌面版确实解包出了可写的真实文件，就对它打补丁（DSH 自己的原生资源也用这个映射）。
 - 没有可写副本时，明确报「Desktop `app.asar` 只读，补丁不可用」并给出中英文建议，而不是抛 ENOENT；设置页补丁卡片显示提示、隐藏「全部应用/全部还原」按钮；`mask_client` 的 `list` 带 `desktop.asarBlocked`，`patch` 返回带 `hint`/`hintZh` 的清晰失败，`unpatch` 成为无操作。
-- 桌面版上**仍可用**：预设请求头（除 `user-agent` 会被 DSH 归属头覆盖）、排队适配、`on`/`off`/`body` 开关的写入。**不可用**：UA 补丁生效、请求体指纹生效。
+- 桌面版上**仍可用**：预设请求头（除 `user-agent` 会被 DSH 归属头覆盖）、排队适配、`on`/`off`/`body` 开关的写入。
+
+**1.9.2 新增：无需文件补丁的运行时注入模式**（桌面版自动启用，普通安装默认关闭）
+
+研究结论：`app.asar` 是只读归档，DSH 没有提供 Host 预载 / `--require` / 模块解析钩子，插件也不能把自己排到 `llm-pi-ai` 之前；`llm/stream` 的请求对象被深冻结、`GenerateOptions` 里没有 `headers` 字段。但有两条**不写文件**的缝：
+
+| 效果 | 机制 | 依据 |
+| --- | --- | --- |
+| User-Agent | `llm-pi-ai/request-headers` 瀑布允许返回自己的 `Headers` 值；返回一个 `Headers` 子类，其 `set('user-agent', ...)` 在已配置 UA 时忽略，挡住瀑布之后才执行的归属头覆盖 | Cordis `waterfall()` 返回最外层监听器的返回值；`requestHeaders()` 在所有 contributor 之后才 `headers.set()` 归属头。已用真实 Cordis 瀑布 + 真实 `attributionHeaders()` 验证 |
+| 请求体指纹 | 只拦截带 `x-dsh-body-masquerade` 开关头的 `globalThis.fetch` 调用，把最终 JSON 请求体改写成与磁盘补丁 `applyDshClientMasquerade()` 完全相同的形状（JSON `metadata.user_id`、身份 system 块、Glob/Grep/Read 哨兵工具），随后剥掉开关头 | `@anthropic-ai/sdk` 在构造 client 时调用 `Shims.getDefaultFetch()` 取全局 `fetch`；`app.asar` 只读与此无关 |
+
+- 桌面版检测到 `app.asar` 只读时**自动启用**；`mask_client action=list` 的 `runtime` 字段报告 `active/ua/body/waterfall/fetch`，`mask_client action=runtime state=on|off` 可手动开关。设置页补丁卡片显示「桌面版已启用运行时注入」说明。
+- **无需应用补丁、无需重启**；`on` 预设 + `body state=on` 之后即可用「测试调用」验证。两个注入都通过 `ctx.on()` / `ctx.effect()` 注册，插件卸载时还原 `globalThis.fetch`。
+- ⚠️ 这是**实验性、非 DSH 官方背书的运行时注入**：`llm-pi-ai/request-headers` 的文档要求监听器「编辑副本、调用 next() 后释放引用」，返回 `Headers` 子类属于对该契约的合理延展（仍是真正的 `Headers`，运行时无类型检查）；全局 fetch 拦截只匹配我们自己的开关头/已配置线路，不触碰其他请求。真实网关放行与 Windows 桌面版实机行为**未验证**，请先用 `mask_client action=test` 或设置页「测试调用」确认；若仍要最稳妥的方案，用下面的 npm CLI 版。
+
+**最稳妥：npm CLI 版**（与桌面版可并存，profile 不同）：
 
 **要用完整功能，请改用 npm CLI 版**（与桌面版可并存，profile 不同）：
 
@@ -256,7 +271,7 @@ dsh plugin --profile web add "C:\解压目录\dsh-client-masquerade"        # �
 
 然后在设置页 **运行时补丁 → 全部应用**（或让模型执行 `mask_client action=patch`），重启 `dsh web`。用 `mask_client action=list` 检查 `uaPatch.patched` / `bodyPatch.patched` 是否为 `true`。
 
-### 1.9.0 / 1.9.1 已验证 / 未验证
+### 1.9.0 / 1.9.1 / 1.9.2 已验证 / 未验证
 
 在 macOS + Node v24.12.0 + `dsh 0.3.0-rc.2` 上做了静态、离线与真机安装验证：
 
@@ -275,7 +290,8 @@ dsh plugin --profile web add "C:\解压目录\dsh-client-masquerade"        # �
 | 真机补丁往返 | `mask_client action=patch` → `action=unpatch`：UA 与请求体两个补丁都成功应用/还原，SHA-256 与操作前**完全一致**（未重启，运行中的进程不受影响） |
 | 桌面版诊断（1.9.1） | 用假 fs 在沙箱里复现 Windows 桌面版的 `app.asar` 只读布局：`uaPatchState()` 返回 `desktopAsar: true` 与中英文建议而非 ENOENT；`applyPatches()` 返回带 `hint`/`hintZh` 的失败；`app.asar.unpacked` 物理副本存在时改打该副本。4 项新增回归测试 |
 | 真机 `list`（1.9.1） | npm 版安装返回 `desktop.asarBlocked: false`，`uaPatch`/`bodyPatch` 状态不变，无回归 |
-| 单元测试（1.9.1） | `node --test test/*.test.js`：71 项，67 通过、4 跳过（参考 profile 未装 pi-ai） |
+| 单元测试（1.9.2） | `node --test test/*.test.js`：77 项，73 通过、4 跳过（参考 profile 未装 pi-ai）；新增 `runtime-intercept.test.js` 6 项 |
+| 运行时注入（1.9.2） | 真实 `Headers`/`attributionHeaders()` 形态下 UA 归属覆盖被挡住、无配置 UA 时归属仍为默认；`injectBodyShape` 生成 UUID 形 `session_id`、身份块与哨兵工具且不丢原内容；fetch 拦截器只改带开关头的请求并还原；本机 `mask_client action=runtime state=on` 返回 `active/ua/body/waterfall/fetch=true`，`list` 带 `runtime` 字段 |
 
 尚未验证：真实网关上的 401/429/503 线上放行（没有可用于测试的第三方 Key 与网关）；设置页逐卡片的视觉渲染与带凭证的面板 RPC（未做浏览器内操作）；Windows 实机安装（本包按 Windows 路径与 PowerShell 语法给出命令，但未在 Windows 上运行过）。
 
@@ -302,7 +318,7 @@ dsh plugin --profile web add "C:\解压目录\dsh-client-masquerade"        # �
 
 > 交叉验证的可靠办法：把**同一个 Key** 填进 Claude Code（`ANTHROPIC_BASE_URL` + `ANTHROPIC_AUTH_TOKEN`）跑一次。**注意这个验证只能证伪不能证实**：Claude Code 能用、DSH 不能用，恰恰是请求体指纹校验的典型表现（真实 CLI 的请求体天然合格），并不说明 Key 有问题。
 
-**设置页出现 `ENOENT: ... app.asar\\dsh\\node_modules\\...`（Windows 桌面版）**：这是 1.9.0 在打包版桌面端上试图写 `app.asar` 只读归档造成的，不是插件装错。升级到 1.9.1 后会显示明确的中英文提示且不再抛原始错误；要用 UA / 请求体补丁，请按上面「桌面版（Desktop / `app.asar`）的限制」改用 npm CLI 版 `dsh web`。
+**设置页出现 `ENOENT: ... app.asar\\dsh\\node_modules\\...`（Windows 桌面版）**：这是 1.9.0 在打包版桌面端上试图写 `app.asar` 只读归档造成的，不是插件装错。升级到 1.9.1 后会显示明确的中英文提示且不再抛原始错误；1.9.2 起自动启用运行时注入（无需补丁）。要最稳妥的方案请按上面「桌面版（Desktop / `app.asar`）」章节改用 npm CLI 版 `dsh web`。
 
 ## 请求体指纹：anyrouter 系网关真正在校验什么
 

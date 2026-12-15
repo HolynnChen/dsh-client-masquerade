@@ -190,8 +190,17 @@ test('queue-adaptive retry policy ships valid values for the dsh-llm-retry plugi
   assert.ok(QUEUE_RETRY_POLICY.backoff.jitterRatio > 0 && QUEUE_RETRY_POLICY.backoff.jitterRatio <= 1);
 
   // The backoff mirrors dsh-llm-retry's localDelay formula: exponential with jitter, capped.
-  const d1 = queueDelay(1);
-  const d2 = queueDelay(2);
+  // Pin the jitter so this assertion is deterministic (the formula uses Math.random()).
+  const random = Math.random;
+  let d1;
+  let d2;
+  try {
+    Math.random = () => 0.5;
+    d1 = queueDelay(1);
+    d2 = queueDelay(2);
+  } finally {
+    Math.random = random;
+  }
   assert.ok(d1 >= QUEUE_RETRY_POLICY.backoff.initialDelayMs * 0.7);
   assert.ok(d2 >= d1 * 1.3, 'exponential growth between consecutive retries');
   assert.ok(d1 <= QUEUE_RETRY_POLICY.backoff.maxDelayMs && d2 <= QUEUE_RETRY_POLICY.backoff.maxDelayMs);
@@ -395,4 +404,3 @@ test('variant manual CLI ships and delegates to patch-lib', () => {
   assert.ok(cli.includes('--target'), 'CLI must accept --target');
   assert.ok(cli.includes('@anionex/dsh-vision-toolkit'), 'CLI must resolve the vision-toolkit file');
 });
-

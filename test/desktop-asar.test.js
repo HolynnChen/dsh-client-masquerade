@@ -44,7 +44,8 @@ function loadHost(existing, readable) {
     if (name === 'node:path') return path;
     if (name === 'node:crypto') return require('node:crypto');
     if (name === './patches/patch-lib.js') return PL;
-    if (name === './package.json') return { version: '1.9.1' };
+    if (name === './package.json') return { version: '1.9.2' };
+    if (name === './runtime-intercept.js') return require('../runtime-intercept.js');
     throw new Error('unexpected require: ' + name);
   };
   requireStub.resolve = () => { throw new Error('not resolvable in the fake layout'); };
